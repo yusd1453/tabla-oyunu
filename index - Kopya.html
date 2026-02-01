@@ -1,0 +1,1680 @@
+import pygame
+import random
+import sys
+import math
+import os
+
+# Pygame başlat
+pygame.init()
+
+# Ekran ayarları
+info = pygame.display.Info()
+SCREEN_WIDTH = info.current_w
+SCREEN_HEIGHT = info.current_h
+# Tam ekranda çalış
+screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT), pygame.FULLSCREEN)
+pygame.display.set_caption("Dilimizin Zenginliği Kutu Oyunu")
+
+# Ölçeklendirme Faktörleri (1920x1080 baz alınarak)
+SX = SCREEN_WIDTH / 1920.0
+SY = SCREEN_HEIGHT / 1080.0
+S = min(SX, SY) # Karelerin ve yazıların oranını korumak için genel ölçek
+
+# Renkler
+WHITE = (255, 255, 255)
+BLACK = (0, 0, 0)
+GREEN = (0, 128, 0)          # Kolay
+BLUE = (0, 0, 180)           # Orta
+RED = (200, 0, 0)            # Zor
+GRAY = (100, 100, 100)       # Bekleme Alanı
+YELLOW = (255, 200, 0)       # Hazine
+PURPLE = (75, 0, 130)        # Şans
+GOLD = (255, 215, 0)
+LIGHT_GRAY = (240, 240, 240)
+DARK_GRAY = (80, 80, 80)
+
+# Font ayarları (Ölçeklenmiş)
+def get_font(name, size, bold=False):
+    scaled_size = int(size * S)
+    try:
+        return pygame.font.SysFont(name, scaled_size, bold=bold)
+    except:
+        return pygame.font.Font(None, scaled_size)
+
+font_large = get_font('Arial', 48, True)
+font_medium = get_font('Arial', 28, True)
+font_small = get_font('Arial', 20, True)
+font_tiny = get_font('Arial', 14, True)
+font_title = get_font('Arial', 64, True)
+
+# ============ YARDIMCI FONKSİYONLAR ============
+
+def normalize_text(text):
+    if not text: return ""
+    # Turkish character normalization for comparison
+    text = text.upper().replace('İ', 'I').replace('Ç', 'C').replace('Ğ', 'G').replace('Ö', 'O').replace('Ş', 'S').replace('Ü', 'U')
+    return text.strip()
+
+def turkish_upper(text):
+    if not text: return ""
+    return text.replace('i', 'İ').replace('ı', 'I').upper()
+
+# ============ KART VERİLERİ ============
+
+KOLAY_V1 = [
+    {"kelime": "CİHAN", "anlam": "DÜNYA", "cevaplar": ["DÜNYA", "EVREN", "ALEM", "KAİNAT", "YERYÜZÜ", "ACUN", "KÜRE"], "odul": 1},
+    {"kelime": "GAYE", "anlam": "AMAÇ", "cevaplar": ["AMAÇ", "HEDEF", "MAKSAT", "EREK", "MURAT", "NİYET", "EMEL", "İDEAL"], "odul": 1},
+    {"kelime": "GÜZİDE", "anlam": "SEÇKİN", "cevaplar": ["SEÇKİN", "SEÇİLMİŞ", "ÖNCÜ", "MÜMTAZ", "NADİDE", "GÖZDE", "ELİT"], "odul": 1},
+    {"kelime": "HİMAYE", "anlam": "KORUMA", "cevaplar": ["KORUMA", "GÖZETME", "SAVUNMA", "ARKA ÇIKMA", "SAHİP ÇIKMA", "ESİRGEME", "KORUYUCULUK"], "odul": 1},
+    {"kelime": "KAFİ", "anlam": "YETERLİ", "cevaplar": ["YETERLİ", "YETER", "TAMAM", "YETİŞİR", "ELVERİR", "YETERLİ MİKTARDA", "KİFAYETLİ"], "odul": 1},
+    {"kelime": "KELAM", "anlam": "SÖZ", "cevaplar": ["SÖZ", "LAF", "LAKIRDI", "SÖYLEM", "İFADE", "KONUŞMA", "SÖZCÜK"], "odul": 1},
+    {"kelime": "KİFAYET", "anlam": "YETERLİ OLMA", "cevaplar": ["YETERLİ OLMA", "YETERLİ", "YETME", "KAPASİTE", "YETKİNLİK", "YETERLİLİK", "YETERLİK"], "odul": 1},
+    {"kelime": "MAKBUL", "anlam": "KABUL GÖREN", "cevaplar": ["KABUL GÖREN", "KABUL", "GEÇERLİ", "BEĞENİLEN", "HOŞ KARŞILANAN", "SEVİLEN", "GEÇER", "UYGUN"], "odul": 1},
+    {"kelime": "MANA", "anlam": "ANLAM", "cevaplar": ["ANLAM", "MEAL", "KAVRAM", "İÇERİK", "ANLATI", "ANLAM OLGUSU"], "odul": 1},
+    {"kelime": "MAZİ", "anlam": "GEÇMİŞ", "cevaplar": ["GEÇMİŞ", "EVVEL", "GEÇMİŞ ZAMAN", "ESKİLER", "ESKİ GÜNLER", "DÜN"], "odul": 1},
+    {"kelime": "MEŞRU", "anlam": "YASAL", "cevaplar": ["YASAL", "KANUNİ", "HUKUKİ", "HAKLI", "DOĞRU", "GEÇERLİ", "YASAYA UYGUN"], "odul": 1},
+    {"kelime": "MUASIR", "anlam": "ÇAĞDAŞ", "cevaplar": ["ÇAĞDAŞ", "MODERN", "ASRİ", "GÜNCEL", "YENİ", "ZAMANE", "ŞİMDİKİ"], "odul": 1},
+    {"kelime": "MÜDAFAA", "anlam": "SAVUNMA", "cevaplar": ["SAVUNMA", "KORUMA", "SAVU", "MÜDAHALE ETME", "MÜDAFA"], "odul": 1},
+    {"kelime": "MÜNAKAŞA", "anlam": "TARTIŞMA", "cevaplar": ["TARTIŞMA", "ÇEKİŞME", "AĞIZ DALAŞI", "ATIŞMA", "KAVGA", "MÜCADELE"], "odul": 1},
+    {"kelime": "SİMA", "anlam": "YÜZ", "cevaplar": ["YÜZ", "ÇEHRE", "SURAT", "BENİZ", "GÖRÜNÜŞ", "TİP", "KİŞİ"], "odul": 1},
+    {"kelime": "SÜKUT", "anlam": "SESSİZLİK", "cevaplar": ["SESSİZLİK", "SUSMA", "SUSKUNLUK", "SES ÇIKARMAMA", "SESSİZ"], "odul": 1},
+    {"kelime": "ŞÜHEDA", "anlam": "ŞEHİTLER", "cevaplar": ["ŞEHİTLER", "ŞEHİT", "ŞEHİTLİK"], "odul": 1},
+    {"kelime": "TEBLİĞ", "anlam": "BİLDİRİ", "cevaplar": ["BİLDİRİ", "BİLDİR", "BİLDİRME", "DUYURU", "MESAJ", "BİLDİRİM", "HABER VERME", "İLETİ"], "odul": 1},
+    {"kelime": "TEMBİH", "anlam": "UYARI", "cevaplar": ["UYARI", "İKAZ", "ÖĞÜT", "NASİHAT", "DİKKAT ÇEKME", "UYARMA"], "odul": 1},
+    {"kelime": "TEMENNİ", "anlam": "DİLEK", "cevaplar": ["DİLEK", "ARZU", "İSTEK", "UMUT", "BEKLENTİ", "NİYAZ", "UMMA"], "odul": 1},
+    {"kelime": "TEŞVİK", "anlam": "ÖZENDİRME", "cevaplar": ["ÖZENDİRME", "DESTEKLEME", "YÜREKLENDİRME", "GAYRETLENDİRME", "CESARETLENDİRME", "GÜDÜLEME"], "odul": 1}
+]
+
+ORTA_V1 = [
+    {"kelime": "BAHTİYAR", "anlam": "MUTLU", "cevaplar": ["MUTLU", "MESUT", "KIVANÇLI", "ONLU", "ŞANSLI", "TALİHLİ", "MUTLULUK"], "odul": 2.5},
+    {"kelime": "BEŞERİYET", "anlam": "İNSANLIK", "cevaplar": ["İNSANLIK", "İNSANOĞLU", "ADEMOĞLU", "İNSAN SOYU", "BEŞER", "İNSAN"], "odul": 2.5},
+    {"kelime": "ÇEHRE", "anlam": "YÜZ", "cevaplar": ["YÜZ", "SİMA", "SURAT", "BENİZ", "GÖRÜNÜŞ", "ENDA"], "odul": 2.5},
+    {"kelime": "İSTİKBAL", "anlam": "GELECEK", "cevaplar": ["GELECEK", "ATİ", "YARINLAR", "GELECEK ZAMAN", "İLERİSİ"], "odul": 2.5},
+    {"kelime": "İTİMAT", "anlam": "GÜVEN", "cevaplar": ["GÜVEN", "EMNİYET", "GÜVENME", "BEL BAĞLAMA", "İNANÇ", "GÜVEN DUYMA"], "odul": 2.5},
+    {"kelime": "İZAH", "anlam": "AÇIKLAMA", "cevaplar": ["AÇIKLAMA", "TANIMLAMA", "ANLATMA", "YORUMLAMA", "AYDINLATMA", "BEYAN"], "odul": 2.5},
+    {"kelime": "KİNAYE", "anlam": "ÜSTÜ KAPALI SÖZ", "cevaplar": ["ÜSTÜ KAPALI SÖZ", "İMALİ SÖZ", "DOKUNDURMA", "İĞNELEME", "ÇITLATMA", "DEĞİNME", "İMA"], "odul": 2.5},
+    {"kelime": "MEBLAĞ", "anlam": "TUTAR", "cevaplar": ["TUTAR", "MİKTAR", "PARA", "BEDEL", "FİYAT", "YEKÜN", "TUTARI"], "odul": 2.5},
+    {"kelime": "MEŞAKKAT", "anlam": "ZORLUK", "cevaplar": ["ZORLUK", "GÜÇLÜK", "SIKINTI", "EZİYET", "ZAHMET", "DERT", "ÇİLE"], "odul": 2.5},
+    {"kelime": "MUTAD", "anlam": "ALIŞILMIŞ", "cevaplar": ["ALIŞILMIŞ", "SIRADAN", "NORMAL", "ALIŞILAGELMİŞ", "HER ZAMANKİ", "OLAĞAN", "ADET EDİNİLMİŞ"], "odul": 2.5},
+    {"kelime": "SAADET", "anlam": "MUTLULUK", "cevaplar": ["MUTLULUK", "REFAH", "ONGUNLUK", "KIVANÇ", "HUZUR", "BAHTİYARLIK", "MUTLU OLMA"], "odul": 2.5},
+    {"kelime": "SERHAT", "anlam": "SINIR BOYU", "cevaplar": ["SINIR BOYU", "SINIR", "UÇ", "HUDUT", "SINI"], "odul": 2.5},
+    {"kelime": "TAHAMMÜL", "anlam": "KATLANMA", "cevaplar": ["KATLANMA", "SABIR", "DAYANMA", "KALDIRMA", "GÖĞÜS GERME", "TOLERANS"], "odul": 2.5},
+    {"kelime": "VECİBE", "anlam": "GÖREV", "cevaplar": ["GÖREV", "ÖDEV", "BORÇ", "SORUMLULUK", "YÜKÜMLÜLÜK", "BOYUN BORCU", "VAZİFE"], "odul": 2.5},
+    {"kelime": "VESVESE", "anlam": "KURUNTU", "cevaplar": ["KURUNTU", "ŞÜPHE", "EVHAM", "İŞKİL", "KUŞKU", "KORKU"], "odul": 2.5},
+    {"kelime": "VİLAYET", "anlam": "İL", "cevaplar": ["İL", "ŞEHİR", "EYALET", "MEMLEKET", "BÖLGE", "VALİLİK"], "odul": 2.5}
+]
+
+ZOR_V1 = [
+    {"kelime": "AKIBET", "anlam": "SONUÇ", "cevaplar": ["SONUÇ", "NETİCE", "SON", "BİTİM", "SONA ERME", "NİHAYET"], "odul": 5},
+    {"kelime": "ATİ", "anlam": "GELECEK", "cevaplar": ["GELECEK", "İSTİKBAL", "İLERİSİ", "YARIN", "GELEN ZAMAN"], "odul": 5},
+    {"kelime": "EHEMMİYET", "anlam": "ÖNEM", "cevaplar": ["ÖNEM", "DEĞER", "AĞIRLIK", "KIYMET", "İTİBAR", "MÜHİMLİK"], "odul": 5},
+    {"kelime": "İMTİYAZ", "anlam": "AYRICALIK", "cevaplar": ["AYRICALIK", "ÜSTÜNLÜK", "HAK", "GEDİK", "TOLERANS", "AYRIM"], "odul": 5},
+    {"kelime": "İNKİŞAF", "anlam": "GELİŞME", "cevaplar": ["GELİŞME", "İLERLEME", "AÇILMA", "KALKINMA", "YÜKSELME", "OLGUNLAŞMA", "BÜYÜME"], "odul": 5},
+    {"kelime": "İTHAM", "anlam": "SUÇLAMA", "cevaplar": ["SUÇLAMA", "İSNAT", "SUÇLU BULMA", "KARALAMA", "SUÇ YÜKLEME"], "odul": 5},
+    {"kelime": "MUKAYESE", "anlam": "KARŞILAŞTIRMA", "cevaplar": ["KARŞILAŞTIRMA", "KIYAS", "ÖLÇÜŞTÜRME", "KIYASLAMA", "DENK TUTMA", "KARŞILAŞTIRI"], "odul": 5},
+    {"kelime": "MUVAFFAKİYET", "anlam": "BAŞARI", "cevaplar": ["BAŞARI", "ZAFER", "ERİŞİM", "ONMA", "SONUÇ ALMA", "MUVAFFAKİYET", "BAŞARIM"], "odul": 5},
+    {"kelime": "MÜKERRER", "anlam": "TEKRAR EDEN", "cevaplar": ["TEKRAR EDEN", "TEKRAR", "YİNELENEN", "TEKRARLANMIŞ", "İKİLENMİŞ", "TEKRARLI"], "odul": 5},
+    {"kelime": "MÜSAMAHA", "anlam": "HOŞGÖRÜ", "cevaplar": ["HOŞGÖRÜ", "TOLERANS", "GÖZ YUMMA", "ALTTAN ALMA", "KATLANMA", "MÜSAMAHA GÖSTERME"], "odul": 5},
+    {"kelime": "TAHKİKAT", "anlam": "SORUŞTURMA", "cevaplar": ["SORUŞTURMA", "İNCELEME", "ARAŞTIRMA", "SORGULAMA", "TAHKİK"], "odul": 5},
+    {"kelime": "TELAKKİ", "anlam": "ANLAYIŞ", "cevaplar": ["ANLAYIŞ", "KAVL", "GÖRÜŞ", "ANLAMA TARZI", "ALGI", "KABUL ETME", "DÜŞÜNCE"], "odul": 5}
+]
+
+# LEVEL 2 Real Cards
+KOLAY_V2 = [
+    {"kelime": "ZAT", "anlam": "KİŞİ, KİMSE", "cevaplar": ["KİŞİ", "KİMSE", "ŞAHIS", "BİREY", "ADAM", "İNSAN", "ZAT-I ALİ"], "odul": 1},
+    {"kelime": "BAKİ", "anlam": "KALICI, SÜREKLİ", "cevaplar": ["KALICI", "SÜREKLİ", "SONSUZ", "EBEDİ", "ÖLÜMSÜZ", "DAİMİ", "GEÇİCİ OLMAYAN"], "odul": 1},
+    {"kelime": "MUNİS", "anlam": "CANA YAKIN, SEVİMLİ", "cevaplar": ["CANA YAKIN", "SEVİMLİ", "SICAKKANLI", "UYSAL", "HOŞ", "YUMUŞAK HUYLU", "SEMPOZİK"], "odul": 1},
+    {"kelime": "İTİNA", "anlam": "ÖZEN", "cevaplar": ["ÖZEN", "DİKKAT", "TİTİZLİK", "GAYRET", "İHTİMAM", "ÖZEN GÖSTERME"], "odul": 1},
+    {"kelime": "LATİFE", "anlam": "ŞAKA", "cevaplar": ["ŞAKA", "NÜKTE", "ESPİRİ", "GÜLDÜRÜ", "MIZAH"], "odul": 1},
+    {"kelime": "BANİ", "anlam": "YAPAN, KURAN", "cevaplar": ["YAPAN", "KURAN", "KURUCU", "İNŞA EDEN", "YARATAN", "MİMAR"], "odul": 1},
+    {"kelime": "USUL", "anlam": "YÖNTEM", "cevaplar": ["YÖNTEM", "METOT", "YOL", "TARZ", "EBEP", "KURALLAR", "DÜZEN"], "odul": 1},
+    {"kelime": "RAYİHA", "anlam": "KOKU", "cevaplar": ["KOKU", "AROMA", "GÜZEL KOKU", "ITIR", "ESANS"], "odul": 1},
+    {"kelime": "LÜTUF", "anlam": "İYİLİK, BAĞIŞ", "cevaplar": ["İYİLİK", "BAĞIŞ", "İKRAM", "İHSAN", "YARDIM", "LÜTUFKARLIK", "ATIFET"], "odul": 1},
+    {"kelime": "KÜLFET", "anlam": "YÜK, ZAHMET", "cevaplar": ["YÜK", "ZAHMET", "ZORLUK", "SIKINTI", "MASRAF", "YÜKÜMLÜLÜK"], "odul": 1},
+    {"kelime": "TEKABÜL", "anlam": "KARŞILIK GELME", "cevaplar": ["KARŞILIK GELME", "KARŞILAMA", "DENK GELME", "EŞİT OLMA", "DENK DÜŞME"], "odul": 1},
+    {"kelime": "MUKABİL", "anlam": "KARŞILIK, KARŞI TARAF", "cevaplar": ["KARŞILIK", "KARŞI TARAF", "KARŞI", "BEDEL", "CEVAP"], "odul": 1},
+    {"kelime": "MÜLAYİM", "anlam": "YUMUŞAK HUYLU", "cevaplar": ["YUMUŞAK HUYLU", "YUMUŞAK", "SAKİN", "UYSAL", "ILIMLI", "HOŞGÖRÜLÜ"], "odul": 1},
+    {"kelime": "NİZAM", "anlam": "DÜZEN", "cevaplar": ["DÜZEN", "KURAL", "SİSTEM", "DÜZENLİLİK", "YASA", "ASAYİŞ", "TERTİP"], "odul": 1},
+    {"kelime": "FERAGAT", "anlam": "VAZGEÇME", "cevaplar": ["VAZGEÇME", "FERAGAT ETME", "EL ÇEKME", "HAKKINDAN VAZGEÇME", "BIRAKMA"], "odul": 1},
+    {"kelime": "MAHARET", "anlam": "BECERİ", "cevaplar": ["BECERİ", "USTALIK", "YETENEK", "HÜNER", "UZMANLIK", "MARİFET"], "odul": 1},
+    {"kelime": "BEYHUDE", "anlam": "BOŞUNA", "cevaplar": ["BOŞUNA", "GEREKSİZ", "YARARSIZ", "NAFİLE", "BOŞ YERE", "BOŞU BOŞUNA"], "odul": 1},
+    {"kelime": "MAĞRUR", "anlam": "KİBİRLİ", "cevaplar": ["KİBİRLİ", "GURURLU", "KENDİNİ BEĞENMİŞ", "BÖBÜRLENEN", "KİBİRLENEN"], "odul": 1},
+    {"kelime": "MEFHUM", "anlam": "KAVRAM", "cevaplar": ["KAVRAM", "ANLAYIŞ", "ALGILAMA", "TERİM", "MANA", "ANLAM"], "odul": 1},
+    {"kelime": "TEVAZU", "anlam": "ALÇAKGÖNÜLLÜLÜK", "cevaplar": ["ALÇAKGÖNÜLLÜLÜK", "ALÇAKGÖNÜLLÜ", "GÖNÜL ALÇAKLIĞI", "MÜTEVAZILIK", "ALÇAK GÖNÜLLÜ"], "odul": 1},
+    {"kelime": "İDRAK", "anlam": "ANLAMA", "cevaplar": ["ANLAMA", "KAVRAMA", "ALGILAMA", "AKIL ERDİRME", "BİLİNÇ", "İRAK", "AKIL ETME"], "odul": 1}
+]
+
+ORTA_V2 = [
+    {"kelime": "TAHAYYÜL", "anlam": "HAYAL ETME", "cevaplar": ["HAYAL ETME", "HAYAL", "TASAVVUR", "HAYAL KURMA", "ZİHİNDE CANLANDIRMA", "DÜŞLEME"], "odul": 2.5},
+    {"kelime": "RÜCU", "anlam": "GERİ DÖNME", "cevaplar": ["GERİ DÖNME", "DÖNME", "CAYMA", "VAZGEÇME", "ESKİYE DÖNME", "SÖZÜNDEN DÖNME"], "odul": 2.5},
+    {"kelime": "MUHASARA", "anlam": "KUŞATMA", "cevaplar": ["KUŞATMA", "ABLUKA", "ÇEVİRME", "SARMA", "KUŞATILMA"], "odul": 2.5},
+    {"kelime": "METRUK", "anlam": "TERK EDİLMİŞ", "cevaplar": ["TERK EDİLMİŞ", "BIRAKILMIŞ", "TERK OLUNMUŞ", "KULLANILMAYAN", "VİRANE", "KİMSESİZ", "HARABE"], "odul": 2.5},
+    {"kelime": "METANET", "anlam": "DAYANIKLILIK", "cevaplar": ["DAYANIKLILIK", "DİRENÇ", "SABIR", "SAĞLAMLIK", "METİN OLMA", "DİRAYET"], "odul": 2.5},
+    {"kelime": "FERASET", "anlam": "İLERİ GÖRÜŞ", "cevaplar": ["İLERİ GÖRÜŞ", "ANLAYIŞ", "SEZGİ", "ZAKA", "KAVRAYIŞ", "UYANIKLIK", "SEZİŞ"], "odul": 2.5},
+    {"kelime": "MÜTEREDDİD", "anlam": "KARARSIZ", "cevaplar": ["KARARSIZ", "TEREDDÜTLÜ", "İKİLEMDE", "ÇEKİNGEN", "DURAKSAYAN"], "odul": 2.5},
+    {"kelime": "PÜRDİKKAT", "anlam": "ÇOK DİKKATLİ", "cevaplar": ["ÇOK DİKKATLİ", "DİKKATLİ", "TÜM DİKKATİYLE", "DİKKAT KESİLEREK", "DİKKATLE"], "odul": 2.5},
+    {"kelime": "MÜNEVVER", "anlam": "AYDIN", "cevaplar": ["AYDIN", "BİLGİLİ", "IŞIKLI", "AYDINLATILMIŞ", "OKUMUŞ", "ENTELLEKTÜEL", "GÖRGÜLÜ"], "odul": 2.5},
+    {"kelime": "PAYİDAR", "anlam": "KALICI", "cevaplar": ["KALICI", "SONSUZ", "ÖLMESİZ", "YAŞAYAN", "DEVAM EDEN", "BAKİ"], "odul": 2.5},
+    {"kelime": "İKTİFA", "anlam": "YETİNME", "cevaplar": ["YETİNME", "YETERLİ BULMA", "KANAAT ETME", "YETİNMEK"], "odul": 2.5},
+    {"kelime": "MUVAZENE", "anlam": "DENGE", "cevaplar": ["DENGE", "ÖLÇÜ", "DENKLİK", "UYUM", "DENGELEME"], "odul": 2.5},
+    {"kelime": "MÜTEAKİP", "anlam": "ARDINDAN GELEN, SONRAKİ", "cevaplar": ["ARDINDAN GELEN", "SONRAKİ", "SONRA", "TAKİP EDEN", "ARKASINDAN GELEN", "İZLEYEN"], "odul": 2.5},
+    {"kelime": "HEMDEM", "anlam": "DOST, ARKADAŞ", "cevaplar": ["DOST", "ARKADAŞ", "YOLDAŞ", "SIRDAŞ", "YAKIN ARKADAŞ", "CAN YOLDAŞI"], "odul": 2.5},
+    {"kelime": "RİKKAT", "anlam": "İNCELİK, DUYGUSALLIK", "cevaplar": ["İNCELİK", "DUYGUSALLIK", "NAZİKLİK", "YUFKA YÜREKLİLİK", "ACIMA", "HASSASİYET"], "odul": 2.5},
+    {"kelime": "TEKAUT", "anlam": "EMEKLİ", "cevaplar": ["EMEKLİ", "EMEKLİLİK", "İŞTEN ÇEKİLME", "EMEKLİYE AYRILMA"], "odul": 2.5}
+]
+
+ZOR_V2 = [
+    {"kelime": "MÜSTESNA", "anlam": "AYRI TUTULAN, İSTİSNA", "cevaplar": ["AYRI TUTULAN", "İSTİSNA", "DIŞINDA", "BAŞKA", "HARİÇ", "KURAL DIŞI", "ÖZEL"], "odul": 5},
+    {"kelime": "TEVDİ", "anlam": "EMANET ETME, BIRAKMA", "cevaplar": ["EMANET ETME", "BIRAKMA", "VERME", "TESLİM ETME", "SUNMA", "BIRAKILMA"], "odul": 5},
+    {"kelime": "MUHATARA", "anlam": "TEHLİKE", "cevaplar": ["TEHLİKE", "RİSK", "ZARAR", "KORKU", "UÇURUM"], "odul": 5},
+    {"kelime": "MÜKELLEFİYET", "anlam": "YÜKÜMLÜLÜK", "cevaplar": ["YÜKÜMLÜLÜK", "ZORUNLULUK", "ÖDEV", "SORUMLULUK", "BORÇ", "MECBURİYET"], "odul": 5},
+    {"kelime": "TEFEKKÜR", "anlam": "DERİN DÜŞÜNME", "cevaplar": ["DERİN DÜŞÜNME", "DÜŞÜNME", "DÜŞÜNCE", "FİKİR YÜRÜTME", "TEFEKKÜR ETME"], "odul": 5},
+    {"kelime": "İSTİŞARE", "anlam": "DANIŞMA", "cevaplar": ["DANIŞMA", "GÖRÜŞME", "FİKİR ALIŞVERİŞİ", "MÜŞAVERE", "KONUŞMA"], "odul": 5},
+    {"kelime": "TECELLİ", "anlam": "ORTAYA ÇIKMA", "cevaplar": ["ORTAYA ÇIKMA", "GÖRÜNME", "BELİRME", "YANSIMA", "TEZAHÜR", "GÖRÜNMEK"], "odul": 5},
+    {"kelime": "MÜTENASİP", "anlam": "ORANTILI", "cevaplar": ["ORANTILI", "UYGUN", "DENK", "UYUMLU", "YARAŞIR", "ORANLI"], "odul": 5},
+    {"kelime": "YEİS", "anlam": "UMUTSUZLUK", "cevaplar": ["UMUTSUZLUK", "KEDER", "ÜZÜNTÜ", "KARAMSARLIK", "HÜZÜN"], "odul": 5},
+    {"kelime": "SALAHİYET", "anlam": "YETKİ", "cevaplar": ["YETKİ", "HAK", "YETKİNLİK", "SÖZ HAKKI", "İZİN", "OTORİTE"], "odul": 5},
+    {"kelime": "MÜTEHASSİS", "anlam": "BİR KONUDA UZMANLAŞMIŞ, EHİL", "cevaplar": ["UZMANLAŞMIŞ", "EHİL", "UZMAN", "BİLİRKİŞİ", "USTA", "KOMPETAN"], "odul": 5},
+    {"kelime": "İNSİCAM", "anlam": "UYUM", "cevaplar": ["UYUM", "DÜZGÜNLÜK", "BAĞLANTI", "TUTARLILIK", "AHENK", "SÜREKLİLİK"], "odul": 5},
+    {"kelime": "SERGÜZEŞT", "anlam": "MACERA", "cevaplar": ["MACERA", "OLAY", "YİĞİTLİK", "BAŞTAN GEÇENLER", "SERÜVEN", "HİKAYE"], "odul": 5}
+]
+
+SANS_KARTLARI = [
+    {"mesaj": "3 ADIM GERİ GİT!", "tur": "GERİ", "miktar": 3},
+    {"mesaj": "1 TUR BEKLE!", "tur": "BEKLE", "miktar": 1},
+    {"mesaj": "3 ADIM İLERLE!", "tur": "İLERİ", "miktar": 3},
+    {"mesaj": "2 ADIM İLERLE!", "tur": "İLERİ", "miktar": 2},
+    {"mesaj": "ÇARKI TEKRAR ÇEVİR!", "tur": "TEKRAR_CARK", "miktar": 0}
+]
+
+HAZINE_OPS = [
+    {"msg": "BANKAYA BORCUN ÇIKTI! KASAYA 3 LİRA VER.", "val": -3, "tur": "VER"},
+    {"msg": "PİYANGODA BATTIN! KASAYA 5 LİRA VER.", "val": -5, "tur": "VER"},
+    {"msg": "ALACAĞIN VAR! İSTEDİĞİN BİR OYUNCUDAN 2,5 LİRA AL.", "val": 2.5, "tur": "AL_RAKİP"},
+    {"msg": "MAAŞIN YATTI! KASADAN 3 LİRA AL.", "val": 3, "tur": "AL"},
+    {"msg": "PİYANGO KAZANDIN! KASADAN 5 LİRA AL.", "val": 5, "tur": "AL"}
+]
+
+# ============ OYUN TAHTASI (50 KARE SABİT) ============
+
+# Kare Dağılımı ve Algoritma (16K, 13O, 7Z, S/H Ayrık)
+FIXED_INDICES = {0: "GİRİŞ", 13: "BEKLEME", 25: "BEKLEME", 38: "BEKLEME"}
+OTHER_SQUARES = ["KOLAY"]*16 + ["ORTA"]*13 + ["ZOR"]*7 + ["ŞANS"]*6 + ["HAZİNE"]*4
+
+def board_olustur():
+    while True:
+        random.shuffle(OTHER_SQUARES)
+        board = [None] * 50
+        for i, val in FIXED_INDICES.items(): board[i] = val
+        
+        j = 0
+        valid = True
+        for i in range(50):
+            if board[i] is None:
+                # Proximity Check: No ŞANS at 1,2,3 or 47,48,49
+                sq = OTHER_SQUARES[j]
+                if sq == "ŞANS" and (i in [1, 2, 3, 47, 48, 49]):
+                    valid = False; break
+                board[i] = sq; j += 1
+        if not valid: continue
+        
+        valid = True
+        for i in range(len(board)):
+            t1 = board[i]
+            # No 3 consecutive same word types
+            if i < len(board)-2:
+                if t1 in ["KOLAY","ORTA","ZOR"] and t1 == board[i+1] == board[i+2]:
+                    valid = False; break
+            # No adjacent S/H (Chance/Treasure)
+            if i < len(board)-1:
+                if t1 in ["ŞANS","HAZİNE"] and board[i+1] in ["ŞANS","HAZİNE"]:
+                    valid = False; break
+        if valid: return board
+
+BOARD_LAYOUT = board_olustur()
+# Verification: K=16, O=13, Z=7. Indices 13, 25, 38 are BEKLEME. Correct.
+
+def layout_to_squares(layout):
+    res = []
+    for item in layout:
+        if "GİRİŞ" in item: res.append({"tip": "start", "renk": BLACK, "yazi": "GİRİŞ"})
+        elif "KOLAY" in item: res.append({"tip": "kolay", "renk": GREEN, "yazi": "KOLAY"})
+        elif "ORTA" in item: res.append({"tip": "orta", "renk": BLUE, "yazi": "ORTA"})
+        elif "ZOR" in item: res.append({"tip": "zor", "renk": RED, "yazi": "ZOR"})
+        elif "ŞANS" in item: res.append({"tip": "sans", "renk": PURPLE, "yazi": "ŞANS"})
+        elif "HAZİNE" in item: res.append({"tip": "hazine", "renk": YELLOW, "yazi": "HAZİNE"})
+        elif "BEKLEME" in item: res.append({"tip": "bekleme", "renk": GRAY, "yazi": "BEKLEME"})
+    return res
+
+TAHTA = layout_to_squares(BOARD_LAYOUT)
+
+# Ölçeklenmiş Kare Boyutları
+KARE_W = int(100 * S)
+KARE_H = int(75 * S)
+OFFSET_X = int(50 * SX)
+OFFSET_Y = int(80 * SY)
+
+def kare_pozisyonlari_olustur_14x13():
+    pozs = []
+    # 50 kare: Alt 14, Sağ 11, Üst 14, Sol 11
+    for i in range(14): 
+        pozs.append((OFFSET_X + i*KARE_W, SCREEN_HEIGHT - KARE_H - OFFSET_Y))
+    for i in range(11): 
+        pozs.append((OFFSET_X + 13*KARE_W, SCREEN_HEIGHT - (i+2)*KARE_H - OFFSET_Y))
+    for i in range(14): 
+        pozs.append((OFFSET_X + (13-i)*KARE_W, SCREEN_HEIGHT - 13*KARE_H - OFFSET_Y))
+    for i in range(11): 
+        pozs.append((OFFSET_X, SCREEN_HEIGHT - 13*KARE_H - OFFSET_Y + (i+1)*KARE_H))
+    return pozs
+
+KARE_POZISYONLARI = kare_pozisyonlari_olustur_14x13()
+
+# ============ SINIFLAR ============
+
+class Oyuncu:
+    def __init__(self, name, numara, renk):
+        self.name = name.upper()
+        self.numara = numara
+        self.renk = renk
+        self.position = 0
+        self.visual_position = 0.0 # For smooth animation
+        self.target_position = 0
+        self.money = 15.0
+        self.correct_answers = 0
+        self.wait_turns = 0
+        self.lap_finished = False
+        self.finish_order = 999 
+
+    def update(self):
+        # Smoothly interpolate visual_position towards target_position
+        # Handle wrapping?
+        # If visual is 48 and target is 2 (wrapped), we should move 48->49->50(0)->1->2.
+        # But our board is linear list 0..49.
+        # Simplest way: Logic updates 'position' immediately for game state, 
+        # but visual keeps catching up.
+        # If difference is large (wrap around), we can handle it specifically.
+        
+        diff = self.target_position - self.visual_position
+        
+        # Handle wrap-around distance
+        # If target is 2 and visual is 48, diff is -46. Real distance is +4.
+        if diff < -25: # Wrapped forward
+            diff += 50
+        elif diff > 25: # Wrapped backward
+            diff -= 50
+            
+        if abs(diff) < 0.05:
+            self.visual_position = self.target_position
+        else:
+            self.visual_position = (self.visual_position + diff * 0.1) % 50
+
+    def ilerle(self, n):
+        old = self.position
+        self.position = (self.position + n) % len(TAHTA)
+        self.target_position = self.position
+        if self.position < old:
+            self.lap_finished = True
+
+    def geri(self, n):
+        self.position = (self.position - n) % len(TAHTA)
+        self.target_position = self.position
+
+    def ciz(self, turn_idx):
+        # Calculate visual coordinate
+        # Interpolate between floor(visual) and ceil(visual)
+        vp = self.visual_position
+        idx1 = int(vp) % 50
+        idx2 = (idx1 + 1) % 50
+        fraction = vp - int(vp)
+        if fraction < 0: fraction += 1 # Python modulo behavior safety
+        
+        pos1 = KARE_POZISYONLARI[idx1]
+        pos2 = KARE_POZISYONLARI[idx2]
+        
+        cur_x = pos1[0] + (pos2[0] - pos1[0]) * fraction
+        cur_y = pos1[1] + (pos2[1] - pos1[1]) * fraction
+        
+        center = (cur_x + KARE_W // 2, cur_y + KARE_H // 2)
+        off_x = (self.numara % 3 - 1) * (20 * S)
+        off_y = (self.numara // 3 - 0.5) * (20 * S)
+        p_pos = (int(center[0] + off_x), int(center[1] + off_y))
+        
+        r1 = int(18 * S)
+        r2 = int(15 * S)
+        if turn_idx == self.numara:
+            pygame.draw.circle(screen, GOLD, p_pos, r1, int(3 * S) or 1)
+        pygame.draw.circle(screen, self.renk, p_pos, r2)
+        pygame.draw.circle(screen, WHITE, p_pos, r2, int(2 * S) or 1)
+        txt = font_tiny.render(str(self.numara+1), True, WHITE)
+        screen.blit(txt, txt.get_rect(center=p_pos))
+
+class Cark:
+    def __init__(self):
+        self.val = 1
+        self.spinning = False
+        self.angle = 0.0          # Current angle in degrees
+        self.angular_velocity = 0.0 # Speed of rotation
+        self.target_val = 1       # Result to stop at
+        self.stopping = False     # Is it in the slowing down phase?
+        
+        # Pastel Colors for better visibility
+        self.PASTEL_RED = (255, 100, 100)
+        self.PASTEL_BLUE = (100, 150, 255)
+        self.PASTEL_GREEN = (100, 200, 100)
+        self.PASTEL_YELLOW = (255, 255, 150)
+        self.PASTEL_PURPLE = (200, 150, 255)
+        self.PASTEL_GOLD = (255, 220, 100)
+        
+        # Define colored segments (6 numbers)
+        self.segments = [
+            (self.PASTEL_RED, "1"), 
+            (self.PASTEL_BLUE, "2"), 
+            (self.PASTEL_GREEN, "3"), 
+            (self.PASTEL_YELLOW, "4"), 
+            (self.PASTEL_PURPLE, "5"), 
+            (self.PASTEL_GOLD, "6")
+        ]
+        
+    def spin(self):
+        if not self.spinning:
+            self.spinning = True
+            self.stopping = False
+            self.angular_velocity = random.uniform(20.0, 30.0) 
+
+    def update(self):
+        if self.spinning:
+            self.angle = (self.angle + self.angular_velocity) % 360
+            
+            if not self.stopping:
+                self.angular_velocity *= 0.99
+                if self.angular_velocity < 15.0:
+                    self.stopping = True
+            else:
+                # Apply friction
+                self.angular_velocity *= 0.96
+                
+                # Snapping Logic (Magnetic effect towards center of segment)
+                if self.angular_velocity < 2.0:
+                    # Find nearest center angle (30, 90, 150...)
+                    # Current segments start at 0 (Right). 
+                    # Segments are size 60.
+                    # Centers are at 30 + k*60.
+                    target_center = round((self.angle - 30) / 60) * 60 + 30
+                    
+                    # Calculate shortest distance to target (handle 350->30 wrap)
+                    diff = target_center - self.angle
+                    # Normalize diff to [-180, 180]
+                    while diff <= -180: diff += 360
+                    while diff > 180: diff -= 360
+                    
+                    # Apply magnetic pull
+                    # Move 'angle' towards 'target_center' slightly
+                    # Or adjust velocity to nudge it?
+                    # Adjusting velocity feels more physical.
+                    
+                    # If diff is positive, we need more speed.
+                    # If diff is negative, we need less speed (drag).
+                    
+                    # Simple Position Snapping when very slow:
+                    if self.angular_velocity < 0.5:
+                        self.angle += diff * 0.1 # Soft snap
+                        if abs(diff) < 0.5 and self.angular_velocity < 0.1:
+                            # STOP
+                            self.spinning = False
+                            self.angular_velocity = 0
+                            self.angle = target_center % 360
+                            
+                            segment_idx = int(((360 - self.angle) % 360) // 60)
+                            self.val = int(self.segments[segment_idx][1])
+                            return True 
+                        
+            # Ensure safe stop even if snapping fits weirdly
+            if self.angular_velocity < 0.05 and self.spinning: 
+                 self.spinning = False
+                 segment_idx = int(((360 - self.angle) % 360) // 60)
+                 self.val = int(self.segments[segment_idx][1])
+                 return True
+
+        return False
+
+    def is_clicked(self, pos, center, radius):
+        dist = math.sqrt((pos[0] - center[0])**2 + (pos[1] - center[1])**2)
+        return dist <= radius
+
+    def draw(self, screen, center, radius):
+        # Draw the wheel segments with smooth edges
+        # We use a fan of triangles for each segment to simulate a curve
+        steps_per_segment = 20 # High resolution for smooth arc
+        angle_per_step = 60 / steps_per_segment
+        
+        for i in range(6):
+            start_angle_deg = self.angle + i * 60
+            color, text = self.segments[i]
+            
+            points = [center]
+            for j in range(steps_per_segment + 1):
+                curr_a = math.radians(start_angle_deg + j * angle_per_step)
+                pt = (center[0] + radius * math.cos(curr_a), center[1] + radius * math.sin(curr_a))
+                points.append(pt)
+            
+            pygame.draw.polygon(screen, color, points)
+            pygame.draw.polygon(screen, BLACK, points, 2) # Border
+            
+            # Text number
+            mid_angle = math.radians(self.angle + (i + 0.5) * 60)
+            text_pos = (center[0] + (radius * 0.7) * math.cos(mid_angle), 
+                        center[1] + (radius * 0.7) * math.sin(mid_angle))
+            
+            txt_surf = font_medium.render(text, True, BLACK)
+            screen.blit(txt_surf, txt_surf.get_rect(center=text_pos))
+            
+        # Draw Pointer (Arrow) on the Right side
+        pointer_pt = (center[0] + radius + 10, center[1])
+        pygame.draw.polygon(screen, BLACK, [
+            (center[0] + radius - 15, center[1]),
+             (center[0] + radius + 25, center[1] - 15),
+             (center[0] + radius + 25, center[1] + 15)
+        ])
+        
+        # Center Cap
+        pygame.draw.circle(screen, WHITE, center, int(radius * 0.15))
+        pygame.draw.circle(screen, BLACK, center, int(radius * 0.15), 2)
+
+class Oyun:
+    def __init__(self):
+        self.oyuncular = []
+        self.turn = 0
+        self.cark = Cark()
+        self.finish_counter = 0
+        self.state = "SPLASH" 
+        self.active_card = None
+        self.input_text = ""
+        self.log = ""
+        self.extra_spin = False
+        self.player_count = 2
+        self.log_data = None
+        self.pending_move = 0 # Target for card movement
+        self.naming_idx = 0
+        self.temp_names = []
+        self.show_exit_confirm = False
+        self.active_card_type = None # "kolay", "orta", "zor"
+        self.temp_targets = []
+        self.target_btn_rects = []
+        self.spin_hitbox = None 
+        self.msg_continue_btn_rect = None
+        self.show_menu_confirm = False
+        self.menu_button_rect = None
+        self.lvl1_btn_rect = None
+        self.lvl2_btn_rect = None
+        # Level and cards
+        self.level = 1
+        self.active_kolay = []
+        self.active_orta = []
+        self.active_zor = []
+        # Initialize all potential UI rects
+        self.start_btn_rect = None
+        self.exit_btn_main_rect = None
+        self.up_arrow_rect = None
+        self.down_arrow_rect = None
+        self.devam_btn_rect = None
+        self.name_devam_btn_rect = None
+        self.back_btn_rect = None
+        self.rules_anladim_btn_rect = None
+        self.exit_button_rect = None
+        self.wait_pay_btn_rect = None
+        self.wait_stay_btn_rect = None
+        self.replay_yes_btn_rect = None
+        self.replay_no_btn_rect = None
+        self.yes_rect = None
+        self.no_rect = None
+        self.active_msg_type = None # "SANS", "SYSTEM" etc.
+        
+        # New Assets
+        base_dir = os.path.dirname(os.path.abspath(__file__))
+        try:
+            self.bg_sans = pygame.image.load(os.path.join(base_dir, "assets", "sans_bg.png"))
+        except:
+            self.bg_sans = None
+        try:
+            self.bg_hazine = pygame.image.load(os.path.join(base_dir, "assets", "hazine_bg.png"))
+        except:
+            self.bg_hazine = None
+        try:
+            self.bg_kolay = pygame.image.load(os.path.join(base_dir, "assets", "kolay_bg.png"))
+        except:
+            self.bg_kolay = None
+        try:
+            self.bg_orta = pygame.image.load(os.path.join(base_dir, "assets", "orta_bg.png"))
+        except:
+            self.bg_orta = None
+        try:
+            self.bg_zor = pygame.image.load(os.path.join(base_dir, "assets", "zor_bg.png"))
+        except:
+            self.bg_zor = None
+        try:
+            self.bg_bildirim = pygame.image.load(os.path.join(base_dir, "assets", "bildirim_bg.png"))
+        except:
+            self.bg_bildirim = None
+
+    def setup_players(self, n):
+        self.player_count = n
+        self.naming_idx = 0
+        self.temp_names = []
+        self.input_text = ""
+        self.state = "SET_NAMES"
+
+    def finalize_players(self):
+        cols = [(200,0,0),(0,0,200),(0,150,0),(200,150,0),(150,0,150),(0,150,150)]
+        self.oyuncular = [Oyuncu(self.temp_names[i], i, cols[i]) for i in range(self.player_count)]
+        self.state = "RULES"
+
+    def handle_square(self, p):
+        sq = TAHTA[p.position]
+        t = sq["tip"]
+        if t in ["kolay", "orta", "zor"]:
+            self.state = "CARD_WORD"
+            self.active_card_type = t
+            if t == "kolay":
+                if not self.active_kolay: # Refill if empty
+                    src = KOLAY_V1 if self.level == 1 else KOLAY_V2
+                    self.active_kolay = list(src); random.shuffle(self.active_kolay)
+                card = self.active_kolay.pop(0)
+            elif t == "orta":
+                if not self.active_orta:
+                    src = ORTA_V1 if self.level == 1 else ORTA_V2
+                    self.active_orta = list(src); random.shuffle(self.active_orta)
+                card = self.active_orta.pop(0)
+            else:
+                if not self.active_zor:
+                    src = ZOR_V1 if self.level == 1 else ZOR_V2
+                    self.active_zor = list(src); random.shuffle(self.active_zor)
+                card = self.active_zor.pop(0)
+            self.active_card = card
+            self.input_text = ""
+        elif t == "hazine":
+            c = HAZINE_OPS.pop(0)
+            HAZINE_OPS.append(c)
+            if c["tur"] == "AL_RAKİP":
+                potential_targets = [o for o in self.oyuncular if o != p and o.money >= 2.5]
+                if not potential_targets:
+                    # Fallback to bank
+                    p.money += 2.5
+                    self.log = "HİÇBİR OYUNCUDA YETERLİ PARA YOK! KASADAN 2,5 LİRA ALDIN."
+                    self.active_msg_type = "HAZINE"
+                    self.state = "MSG"
+                else:
+                    self.temp_targets = potential_targets
+                    self.state = "PICK_TARGET"
+            else:
+                p.money += c["val"]
+                self.log = c["msg"]
+                self.active_msg_type = "HAZINE"
+                self.state = "MSG"
+        elif t == "sans":
+            c = SANS_KARTLARI.pop(0)
+            SANS_KARTLARI.append(c)
+            if c["tur"] == "İLERİ": self.pending_move = c["miktar"]
+            elif c["tur"] == "GERİ": self.pending_move = -c["miktar"]
+            elif c["tur"] == "BEKLE": p.wait_turns = c["miktar"]
+            elif c["tur"] == "TEKRAR_CARK":
+                self.log = "ÇARKİ TEKRAR ÇEVİR!"
+                self.extra_spin = True
+                self.active_msg_type = "SANS"
+                self.state = "MSG"
+                return
+            
+            self.log = c["mesaj"]
+            self.active_msg_type = "SANS"
+            self.state = "MSG"
+        elif t == "bekleme":
+            p.wait_turns = 2
+            self.log = "BEKLEME ALANINA DÜŞTÜN! İSTERSEN KASAYA 15 LİRA VERİP OYUNA KALDIĞIN YERDEN DEVAM EDERSİN, İSTERSEN DE 2 TUR BEKLERSİN"
+            self.state = "WAIT_CHOICE" # Change msg to choice immediately
+        else:
+            self.next_turn()
+
+    def next_turn(self):
+        # Execute any pending movement from Chance cards BEFORE passing turn
+        if self.pending_move != 0:
+            p = self.oyuncular[self.turn]
+            if self.pending_move > 0: 
+                p.ilerle(self.pending_move)
+                if p.lap_finished and p.finish_order == 999:
+                    self.finish_counter += 1
+                    p.finish_order = self.finish_counter
+            else: p.geri(abs(self.pending_move))
+            self.pending_move = 0
+            # Note: Card movement does not trigger the new square's effect to avoid loops
+            # Turn simply continues to next player or spin logic
+        
+        if hasattr(self, 'extra_spin') and self.extra_spin:
+            self.extra_spin = False
+            self.state = "WAIT_SPIN"
+            return
+        
+        # Check Round Completion
+        if all(p.lap_finished for p in self.oyuncular):
+            self.state = "ASK_REPLAY"
+            return
+            
+        self.turn = (self.turn + 1) % len(self.oyuncular)
+        p = self.oyuncular[self.turn]
+        if p.wait_turns > 0:
+            # ONLY offer skip if they are physically on a Wait square
+            is_in_wait_area = TAHTA[p.position]["tip"] == "bekleme"
+            if is_in_wait_area and p.money >= 15: 
+                self.state = "WAIT_CHOICE"
+            else:
+                p.wait_turns -= 1
+                self.log = f"{p.name} BEKLEMEDE. KALAN: {p.wait_turns} TUR"
+                self.active_msg_type = "SYSTEM"
+                self.state = "MSG" 
+        else:
+            self.state = "WAIT_SPIN"
+
+    def get_rankings(self):
+        # Rule 6: Ranking Logic
+        # Priority: correct_answers > money > finish_order (smaller is better)
+        return sorted(self.oyuncular, key=lambda x: (x.correct_answers, x.money, -x.finish_order), reverse=True)
+
+    def update(self):
+        # Update animations for all players
+        for p in self.oyuncular:
+            p.update()
+
+        # Handle Spinning Wheel state
+        if self.state == "SPINNING":
+            stopped = self.cark.update()
+            if stopped:
+                self.state = "MOVING" # Change state to MOVING instead of processing immediately
+                
+                p = self.oyuncular[self.turn]
+                old_pos = p.position
+                p.ilerle(self.cark.val)
+                # Note: lap_finished logic is handled in ilerle
+    
+                if p.lap_finished and p.finish_order == 999:
+                    self.finish_counter += 1
+                    p.finish_order = self.finish_counter
+                
+                # Check for overlap with other players? (Not in rules, so ignored)
+
+                self.log_data = {
+                    "ad": p.name,
+                    "cark": self.cark.val,
+                    "eski": old_pos,
+                    "yeni": p.position,
+                    "bekle": p.wait_turns,
+                    "para": p.money,
+                    "dogru": p.correct_answers
+                }
+        
+        # Handle Move Animation completion
+        if self.state == "MOVING":
+            p = self.oyuncular[self.turn]
+            # Check if animation caught up (visual ~= target)
+            diff = abs(p.target_position - p.visual_position)
+            # Wrap handling
+            if abs(p.target_position - p.visual_position) > 25:
+                # Large gap means wrapped, wait for it to get close in wrapped space
+                # But our update logic handles the movement. 
+                # We just need to wait until diff is small.
+                # Actually p.update handles the math. We trust p.visual_pos is roughly target_pos.
+                pass 
+                
+            # If "close enough", trigger square effect
+            if diff < 0.1:
+                p.visual_position = float(p.target_position) # Snap
+                self.handle_square(p)
+                # handle_square sets new state (CARD_WORD, MSG, etc.)
+                # If it calls next_turn directly (e.g. empty states), state changes there.
+                
+    def handle_square(self, p):
+        sq = TAHTA[p.position]
+        t = sq["tip"]
+        if t in ["kolay", "orta", "zor"]:
+            self.state = "CARD_WORD"
+            self.active_card_type = t
+            if t == "kolay":
+                if not self.active_kolay: # Refill if empty
+                    src = KOLAY_V1 if self.level == 1 else KOLAY_V2
+                    self.active_kolay = list(src); random.shuffle(self.active_kolay)
+                card = self.active_kolay.pop(0)
+            elif t == "orta":
+                if not self.active_orta:
+                    src = ORTA_V1 if self.level == 1 else ORTA_V2
+                    self.active_orta = list(src); random.shuffle(self.active_orta)
+                card = self.active_orta.pop(0)
+            else:
+                if not self.active_zor:
+                    src = ZOR_V1 if self.level == 1 else ZOR_V2
+                    self.active_zor = list(src); random.shuffle(self.active_zor)
+                card = self.active_zor.pop(0)
+            self.active_card = card
+            self.input_text = ""
+        elif t == "hazine":
+            c = HAZINE_OPS.pop(0)
+            HAZINE_OPS.append(c)
+            if c["tur"] == "AL_RAKİP":
+                potential_targets = [o for o in self.oyuncular if o != p and o.money >= 2.5]
+                if not potential_targets:
+                    # Fallback to bank
+                    p.money += 2.5
+                    self.log = "HİÇBİR OYUNCUDA YETERLİ PARA YOK! KASADAN 2,5 LİRA ALDIN."
+                    self.active_msg_type = "HAZINE"
+                    self.state = "MSG"
+                else:
+                    self.temp_targets = potential_targets
+                    self.state = "PICK_TARGET"
+            else:
+                p.money += c["val"]
+                self.log = c["msg"]
+                self.active_msg_type = "HAZINE"
+                self.state = "MSG"
+        elif t == "sans":
+            c = SANS_KARTLARI.pop(0)
+            SANS_KARTLARI.append(c)
+            if c["tur"] == "İLERİ": self.pending_move = c["miktar"]
+            elif c["tur"] == "GERİ": self.pending_move = -c["miktar"]
+            elif c["tur"] == "BEKLE": p.wait_turns = c["miktar"]
+            elif c["tur"] == "TEKRAR_CARK":
+                self.log = "ÇARKI TEKRAR ÇEVİR!"
+                self.extra_spin = True
+                self.active_msg_type = "SANS"
+                self.state = "MSG"
+                return
+            
+            self.log = c["mesaj"]
+            self.active_msg_type = "SANS"
+            self.state = "MSG"
+        elif t == "bekleme":
+            p.wait_turns = 2
+            self.log = "BEKLEME ALANINA DÜŞTÜN! İSTERSEN KASAYA 15 LİRA VERİP OYUNA KALDIĞIN YERDEN DEVAM EDERSİN, İSTERSEN DE 2 TUR BEKLERSİN"
+            self.state = "WAIT_CHOICE" # Change msg to choice immediately
+        else:
+            self.next_turn()
+
+    def draw(self):
+        screen.fill(WHITE if self.state == "SPLASH" else LIGHT_GRAY)
+        
+        if self.state == "SPLASH":
+            # Title
+            title_font = get_font('Arial', 80, True)
+            title = title_font.render("DİLİMİZİN ZENGİNLİĞİ", True, BLACK)
+            title2 = title_font.render("KUTU OYUNU", True, BLACK)
+            screen.blit(title, title.get_rect(center=(SCREEN_WIDTH//2, int(200 * SY))))
+            screen.blit(title2, title2.get_rect(center=(SCREEN_WIDTH//2, int(300 * SY))))
+            
+            # Buttons
+            btn_w, btn_h = int(400 * S), int(100 * S)
+            self.start_btn_rect = pygame.Rect(SCREEN_WIDTH//2 - btn_w//2, int(500 * SY), btn_w, btn_h)
+            self.exit_btn_main_rect = pygame.Rect(SCREEN_WIDTH//2 - btn_w//2, int(650 * SY), btn_w, btn_h)
+            
+            # Draw Start Button
+            pygame.draw.rect(screen, GRAY, self.start_btn_rect.move(4*S, 4*S), 0, int(15 * S)) # Shadow
+            pygame.draw.rect(screen, GREEN, self.start_btn_rect, 0, int(15 * S))
+            pygame.draw.rect(screen, BLACK, self.start_btn_rect, int(3 * S) or 1, int(15 * S))
+            start_txt = font_large.render("OYUNA BAŞLA", True, WHITE)
+            screen.blit(start_txt, start_txt.get_rect(center=self.start_btn_rect.center))
+            
+            # Draw Exit Button
+            pygame.draw.rect(screen, GRAY, self.exit_btn_main_rect.move(4*S, 4*S), 0, int(15 * S)) # Shadow
+            pygame.draw.rect(screen, RED, self.exit_btn_main_rect, 0, int(15 * S))
+            pygame.draw.rect(screen, BLACK, self.exit_btn_main_rect, int(3 * S) or 1, int(15 * S))
+            exit_txt_main = font_large.render("ÇIKIŞ", True, WHITE)
+            screen.blit(exit_txt_main, exit_txt_main.get_rect(center=self.exit_btn_main_rect.center))
+            
+            # Keyboard hint
+            hint = font_small.render("BAŞLAMAK İÇİN ENTER, ÇIKMAK İÇİN ESC", True, GRAY)
+            screen.blit(hint, hint.get_rect(center=(SCREEN_WIDTH//2, int(800 * SY))))
+            
+            # Handle confirmation dialog if open
+            self.draw_confirmation()
+            return
+
+        if self.state == "PICK_LEVEL":
+            title = font_title.render("OYNAMAK İÇİN SEVİYE SEÇİNİZ", True, BLACK)
+            screen.blit(title, title.get_rect(center=(SCREEN_WIDTH//2, int(120 * SY))))
+            
+            # Subtitle
+            sub1 = font_small.render("Seviyeler, Kelime Zorluk Derecesine Göre Hazırlanmıştır.", True, DARK_GRAY)
+            sub2 = font_small.render("Üst Seviyeler, Daha Gelişmiş Kelime Bilgisi Gerektirir.", True, DARK_GRAY)
+            screen.blit(sub1, sub1.get_rect(center=(SCREEN_WIDTH//2, int(190 * SY))))
+            screen.blit(sub2, sub2.get_rect(center=(SCREEN_WIDTH//2, int(225 * SY))))
+            
+            btn_w, btn_h = int(400 * S), int(100 * S)
+            self.lvl1_btn_rect = pygame.Rect(SCREEN_WIDTH//2 - btn_w//2, int(380 * SY), btn_w, btn_h)
+            self.lvl2_btn_rect = pygame.Rect(SCREEN_WIDTH//2 - btn_w//2, int(530 * SY), btn_w, btn_h)
+            
+            # Level 1 Button
+            pygame.draw.rect(screen, GRAY, self.lvl1_btn_rect.move(4*S, 4*S), 0, int(15 * S))
+            pygame.draw.rect(screen, GREEN, self.lvl1_btn_rect, 0, int(15 * S))
+            pygame.draw.rect(screen, BLACK, self.lvl1_btn_rect, int(3 * S) or 1, int(15 * S))
+            l1_txt = font_large.render("1. SEVİYE", True, WHITE)
+            screen.blit(l1_txt, l1_txt.get_rect(center=self.lvl1_btn_rect.center))
+            
+            # Level 2 Button
+            pygame.draw.rect(screen, GRAY, self.lvl2_btn_rect.move(4*S, 4*S), 0, int(15 * S))
+            pygame.draw.rect(screen, GREEN, self.lvl2_btn_rect, 0, int(15 * S))
+            pygame.draw.rect(screen, BLACK, self.lvl2_btn_rect, int(3 * S) or 1, int(15 * S))
+            l2_txt = font_large.render("2. SEVİYE", True, WHITE)
+            screen.blit(l2_txt, l2_txt.get_rect(center=self.lvl2_btn_rect.center))
+            
+            # Handle confirmation dialog if open
+            self.draw_confirmation()
+            return
+
+        if self.state == "MENU":
+            title = font_title.render("OYUNCU SAYISINI SEÇİNİZ", True, BLACK)
+            screen.blit(title, title.get_rect(center=(SCREEN_WIDTH//2, int(100 * SY))))
+            prompt = font_large.render(f"Oyuncu Sayısı: {self.player_count}", True, BLUE)
+            p_rect = prompt.get_rect(center=(SCREEN_WIDTH//2, int(300 * SY)))
+            screen.blit(prompt, p_rect)
+            
+            # Arrows
+            arrow_size = int(50 * S)
+            self.up_arrow_rect = pygame.Rect(p_rect.right + int(20 * SX), p_rect.centery - arrow_size - int(5 * SY), arrow_size, arrow_size)
+            self.down_arrow_rect = pygame.Rect(p_rect.right + int(20 * SX), p_rect.centery + int(5 * SY), arrow_size, arrow_size)
+            
+            # Draw Up Arrow Box
+            pygame.draw.rect(screen, WHITE, self.up_arrow_rect, 0, int(5 * S))
+            pygame.draw.rect(screen, BLACK, self.up_arrow_rect, int(2 * S) or 1, int(5 * S))
+            up_txt = font_medium.render("▲", True, BLACK)
+            screen.blit(up_txt, up_txt.get_rect(center=self.up_arrow_rect.center))
+            
+            # Draw Down Arrow Box
+            pygame.draw.rect(screen, WHITE, self.down_arrow_rect, 0, int(5 * S))
+            pygame.draw.rect(screen, BLACK, self.down_arrow_rect, int(2 * S) or 1, int(5 * S))
+            down_txt = font_medium.render("▼", True, BLACK)
+            screen.blit(down_txt, down_txt.get_rect(center=self.down_arrow_rect.center))
+            
+            hint = font_medium.render("Arttırmak için YUKARI, Azaltmak için AŞAĞI tuşuna basın", True, BLACK)
+            screen.blit(hint, hint.get_rect(center=(SCREEN_WIDTH//2, int(400 * SY))))
+            
+            # Devam Button
+            btn_w, btn_h = int(300 * S), int(80 * S)
+            self.devam_btn_rect = pygame.Rect(SCREEN_WIDTH//2 - btn_w//2, int(500 * SY), btn_w, btn_h)
+            pygame.draw.rect(screen, GRAY, self.devam_btn_rect.move(4*S, 4*S), 0, int(15 * S))
+            pygame.draw.rect(screen, GREEN, self.devam_btn_rect, 0, int(15 * S))
+            pygame.draw.rect(screen, BLACK, self.devam_btn_rect, int(3 * S) or 1, int(15 * S))
+            devam_txt = font_large.render("DEVAM", True, WHITE)
+            screen.blit(devam_txt, devam_txt.get_rect(center=self.devam_btn_rect.center))
+            return
+
+        if self.state == "SET_NAMES":
+            title = font_title.render("OYUNCU İSİMLERİ", True, BLACK)
+            screen.blit(title, title.get_rect(center=(SCREEN_WIDTH//2, int(150 * SY))))
+            
+            p_num = self.naming_idx + 1
+            prompt = font_large.render(f"{p_num}. OYUNCU İSMİNİ GİRİN", True, BLUE)
+            screen.blit(prompt, prompt.get_rect(center=(SCREEN_WIDTH//2, int(350 * SY))))
+            
+            box_w, box_h = int(600 * SX), int(80 * SY)
+            bx, by = SCREEN_WIDTH//2 - box_w//2, int(450 * SY)
+            pygame.draw.rect(screen, WHITE, (bx, by, box_w, box_h), 0, int(10 * S))
+            pygame.draw.rect(screen, BLACK, (bx, by, box_w, box_h), int(3 * S) or 1, int(10 * S))
+            
+            val = self.input_text + "_"
+            txt = font_large.render(val, True, BLACK)
+            screen.blit(txt, txt.get_rect(center=(SCREEN_WIDTH//2, by + box_h//2)))
+            
+            hint = font_small.render("Boş bırakırsanız varsayılan isim kullanılır.", True, GRAY)
+            screen.blit(hint, hint.get_rect(center=(SCREEN_WIDTH//2, int(750 * SY))))
+            
+            # Devam Button
+            btn_w, btn_h = int(300 * S), int(80 * S)
+            self.name_devam_btn_rect = pygame.Rect(SCREEN_WIDTH//2 - btn_w//2, int(580 * SY), btn_w, btn_h)
+            pygame.draw.rect(screen, GRAY, self.name_devam_btn_rect.move(4*S, 4*S), 0, int(15 * S))
+            pygame.draw.rect(screen, GREEN, self.name_devam_btn_rect, 0, int(15 * S))
+            pygame.draw.rect(screen, BLACK, self.name_devam_btn_rect, int(3 * S) or 1, int(15 * S))
+            devam_txt = font_large.render("DEVAM", True, WHITE)
+            screen.blit(devam_txt, devam_txt.get_rect(center=self.name_devam_btn_rect.center))
+            
+            # Geri Button
+            self.draw_back_button()
+            return
+
+        if self.state == "RULES":
+            title = font_title.render("OYUN KURALLARI", True, RED)
+            screen.blit(title, title.get_rect(center=(SCREEN_WIDTH//2, int(60 * SY))))
+            
+            rules_text = [
+                "Oyuncular GİRİŞ bölümünden başlar ve sırayla çarkı çevirerek ilerler.",
+                "Durulan kareye göre kolay, orta veya zor kelimelerin anlamı sorulur.",
+                "Hazine kareleri oyuncuya maddi ödül veya ceza kazandırır.",
+                "Şans kareleri oyunun ilerleyişini etkileyen ödül veya cezalar verir.",
+                "Oyuncular oyuna 15 lira ile başlar.",
+                "",
+                "OYUNCULARA BİLDİKLERİ KELİME BAŞINA VERİLECEK PARA MİKTARI:",
+                "• Kolay soru: +1 lira",
+                "• Orta soru: +2,5 lira",
+                "• Zor soru: +5 lira",
+                "",
+                "Köşe bekleme alanlarında oyuncular 2 tur bekler ya da 15 lira ödeyerek oyuna kaldığı yerden devam edebilir.",
+                "Tüm oyuncular GİRİŞ bölümünü geçtikten sonra oyuna devam edip etmeyeceklerini seçer.",
+                "Devam etmeyen oyuncular için sıralama tablosu gösterilir.",
+                "",
+                "KAZANAN BELİRLENİRKEN:",
+                "• En çok kelime bilen oyuncu kazanır.",
+                "• Bilinen kelime sayısı eşitse, parası en fazla olan kazanır.",
+                "• Para miktarı da eşitse, turu ilk bitiren oyuncu kazanır."
+            ]
+            
+            y_start = int(160 * SY)
+            line_height = int(42 * SY)
+            
+            # Calculate max width to center the block but keep lines left-aligned
+            max_w = 0
+            rule_surfs = []
+            for line in rules_text:
+                if line.strip() == "":
+                    rule_surfs.append(None)
+                    continue
+                s = font_small.render(line, True, BLACK)
+                rule_surfs.append(s)
+                if s.get_width() > max_w: max_w = s.get_width()
+            
+            x_start = (SCREEN_WIDTH - max_w) // 2
+            for i, s in enumerate(rule_surfs):
+                if s:
+                    screen.blit(s, (x_start, y_start + i * line_height))
+            
+            # ANLADIM Button (Slightly smaller)
+            btn_w, btn_h = int(240 * S), int(60 * S)
+            self.rules_anladim_btn_rect = pygame.Rect(SCREEN_WIDTH//2 - btn_w//2, int(SCREEN_HEIGHT - 80 * SY), btn_w, btn_h)
+            pygame.draw.rect(screen, GRAY, self.rules_anladim_btn_rect.move(4*S, 4*S), 0, int(15 * S))
+            pygame.draw.rect(screen, GREEN, self.rules_anladim_btn_rect, 0, int(15 * S))
+            pygame.draw.rect(screen, BLACK, self.rules_anladim_btn_rect, int(3 * S) or 1, int(15 * S))
+            anladim_txt = font_medium.render("ANLADIM", True, WHITE)
+            screen.blit(anladim_txt, anladim_txt.get_rect(center=self.rules_anladim_btn_rect.center))
+            return
+
+        # Board Rendering
+        for i, pos in enumerate(KARE_POZISYONLARI):
+            sq = TAHTA[i]
+            pygame.draw.rect(screen, sq["renk"], (pos[0], pos[1], KARE_W, KARE_H))
+            pygame.draw.rect(screen, BLACK, (pos[0], pos[1], KARE_W, KARE_H), 2)
+            t_txt = font_tiny.render(sq["yazi"], True, BLACK if sq["renk"] == YELLOW else WHITE)
+            screen.blit(t_txt, (pos[0]+5, pos[1]+5))
+
+        # Sağ Panel (Bilgi & Çark)
+        p_gap = int(50 * SX)
+        panel_x = OFFSET_X + 14 * KARE_W + p_gap
+        panel_w = SCREEN_WIDTH - panel_x - p_gap
+        panel_h = SCREEN_HEIGHT - int(100 * SY)
+        pygame.draw.rect(screen, WHITE, (panel_x, int(50 * SY), panel_w, panel_h), 0, int(15 * S))
+        pygame.draw.rect(screen, BLACK, (panel_x, int(50 * SY), panel_w, panel_h), int(3 * S) or 1, int(15 * S))
+        
+        # Sıra Bilgisi (Ölçeklendirilmiş)
+        current_p = self.oyuncular[self.turn]
+        turn_str = f"SIRA: {current_p.name}"
+        turn_txt = font_large.render(turn_str, True, current_p.renk)
+        max_txt_w = panel_w - int(60 * SX)
+        if turn_txt.get_width() > max_txt_w:
+            ratio = max_txt_w / turn_txt.get_width()
+            turn_txt = pygame.transform.smoothscale(turn_txt, (int(turn_txt.get_width()*ratio), int(turn_txt.get_height()*ratio)))
+        screen.blit(turn_txt, (panel_x + int(30 * SX), int(80 * SY)))
+        
+        # Oyuncu İstatistikleri
+        spacing = int((130 if len(self.oyuncular) <= 4 else 100) * SY)
+        for i, p in enumerate(self.oyuncular):
+            y_off = int(160 * SY) + i * spacing
+            player_tag = "(!) " if i == self.turn else ""
+            txt_n = font_medium.render(f"{player_tag}{p.name}", True, p.renk)
+            if txt_n.get_width() > max_txt_w:
+                ratio = max_txt_w / txt_n.get_width()
+                txt_n = pygame.transform.smoothscale(txt_n, (int(txt_n.get_width()*ratio), int(txt_n.get_height()*ratio)))
+            
+            txt_s = font_small.render(f"PARA: {p.money} LİRA | DOĞRU: {p.correct_answers}", True, BLACK)
+            txt_w = font_small.render(f"BEKLEME: {p.wait_turns} TUR", True, RED if p.wait_turns > 0 else GRAY)
+            screen.blit(txt_n, (panel_x + int(30 * SX), y_off))
+            screen.blit(txt_s, (panel_x + int(30 * SX), y_off + int(30 * SY)))
+            screen.blit(txt_w, (panel_x + int(30 * SX), y_off + int(55 * SY)))
+
+        # Çark (Sağ Alt)
+        spin_center = (panel_x + panel_w // 2, SCREEN_HEIGHT - int(180 * SY))
+        spin_radius = int(70 * S)
+        self.spin_hitbox = (spin_center, spin_radius)
+        
+        # Draw the Wheel
+        self.cark.draw(screen, spin_center, spin_radius)
+        
+        label = font_medium.render("ÇARK", True, BLACK)
+        screen.blit(label, label.get_rect(center=(spin_center[0], spin_center[1] + int(90 * SY))))
+        
+        # Spin Hint
+        if self.state == "WAIT_SPIN":
+             msg = font_tiny.render("(TIKLA veya BOŞLUK)", True, BLACK)
+             screen.blit(msg, msg.get_rect(center=(spin_center[0], spin_center[1] + int(115 * SY))))
+
+        # İç Alan Başlığı (Title) - Eski Yerinde (Üstte) ve İki Satır
+        inner_center_x = OFFSET_X + (13 * KARE_W) // 2
+        inner_top_y = SCREEN_HEIGHT - OFFSET_Y - 12 * KARE_H
+        
+        shadow_off = int(3 * S) or 1
+        line_spacing = int(75 * SY)
+        
+        for i, text in enumerate(["DİLİMİZİN ZENGİNLİĞİ", "KUTU OYUNU"]):
+            shadow = font_title.render(text, True, (180, 180, 180))
+            surf = font_title.render(text, True, BLACK)
+            
+            # Eski dikey hizada (120*SY civarı) başlat
+            y_pos = (inner_top_y + int(100 * SY)) + i * line_spacing
+            tr = surf.get_rect(center=(inner_center_x, y_pos))
+            screen.blit(shadow, (tr.x + shadow_off, tr.y + shadow_off))
+            screen.blit(surf, tr)
+
+        # Center - Unified Popup Containers
+        if self.state in ["WAIT_CHOICE", "CARD_WORD", "MSG", "ASK_REPLAY", "FINAL_RANKINGS", "PICK_TARGET"]:
+            box_y = inner_top_y + (11 * KARE_H) // 2 + int(50 * SY)
+            bw, bh = int(700 * SX), int(300 * SY)
+            bx, by = inner_center_x - bw//2, box_y - bh//2
+            
+            if self.state == "CARD_WORD":
+                # Check if we have the specific background for the current card type
+                bg_img = None
+                if self.active_card_type == "kolay": bg_img = self.bg_kolay
+                elif self.active_card_type == "orta": bg_img = self.bg_orta
+                elif self.active_card_type == "zor": bg_img = self.bg_zor
+                
+                if bg_img:
+                     # Aspect ratio adjustment (similar to others, maybe 600x450 to match)
+                    bw_s, bh_s = int(600 * SX), int(450 * SY)
+                    bx_s, by_s = inner_center_x - bw_s//2, box_y - bh_s//2
+                    
+                    card_surf = pygame.Surface((bw_s, bh_s), pygame.SRCALPHA)
+                    scaled_bg = pygame.transform.smoothscale(bg_img, (bw_s, bh_s))
+                    mask = pygame.Surface((bw_s, bh_s), pygame.SRCALPHA)
+                    pygame.draw.rect(mask, (255, 255, 255, 255), (0, 0, bw_s, bh_s), border_radius=int(20 * S))
+                    card_surf.blit(scaled_bg, (0, 0))
+                    card_surf.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MIN)
+                    screen.blit(card_surf, (bx_s, by_s))
+                    pygame.draw.rect(screen, BLACK, (bx_s, by_s, bw_s, bh_s), int(4 * S) or 1, int(20 * S))
+                    
+                    # Layout for Kolay Card
+                    # Top Green Area (~30%): Question Word
+                    txt_k = font_large.render(self.active_card['kelime'].upper(), True, WHITE)
+                    screen.blit(txt_k, txt_k.get_rect(center=(inner_center_x, by_s + int(bh_s * 0.15))))
+                    
+                    # Layout for Kolay Card
+                    # Top Green Area (~30%): Question Word
+                    txt_k = font_large.render(self.active_card['kelime'].upper(), True, WHITE)
+                    screen.blit(txt_k, txt_k.get_rect(center=(inner_center_x, by_s + int(bh_s * 0.15))))
+                    
+                    # Bottom Area: "ANLAMI:" + Input/Placeholder
+                    # Rect for the bottom area where text can live safely
+                    # We want to center this block in the "body" of the card
+                    # Green header is ~30%. Body is 30%-100%. Center of body is ~65%.
+                    # User requested "exact middle", so we pull it up slightly.
+                    # Start at 30%, Height 60% -> Centers at 60%
+                    wrap_rect = pygame.Rect(bx_s + int(40*SX), by_s + int(bh_s * 0.30), bw_s - int(80*SX), int(bh_s * 0.60))
+                    
+                    if self.input_text:
+                        # User is typing -> Wrap the whole thing as one block
+                        full_text = "ANLAMI: " + self.input_text
+                        self.draw_wrapped_text(full_text, wrap_rect, font_medium, BLACK)
+                    else:
+                        # Placeholder state -> Keep mixed styles centered
+                        lbl_text = "ANLAMI: "
+                        lbl_surf = font_medium.render(lbl_text, True, BLACK)
+                        ph_text = "yukarıda verilen kelimenin anlamını yazınız."
+                        ph_surf = font_small.render(ph_text, True, DARK_GRAY)
+                        
+                        # We use the wrap_rect's center for alignment
+                        total_w = lbl_surf.get_width() + ph_surf.get_width()
+                        start_x = inner_center_x - total_w // 2
+                        center_y = wrap_rect.centery
+                        
+                        # Draw Label
+                        screen.blit(lbl_surf, (start_x, center_y - lbl_surf.get_height() // 2))
+                        # Draw Placeholder
+                        screen.blit(ph_surf, (start_x + lbl_surf.get_width(), center_y - ph_surf.get_height() // 2))
+                        
+                else:
+                    # Original Fallback
+                    pygame.draw.rect(screen, (245, 245, 245), (bx, by, bw, bh), 0, int(20 * S))
+                    pygame.draw.rect(screen, BLUE, (bx, by, bw, bh), int(4 * S) or 1, int(20 * S))
+                    
+                    txt_k = font_large.render(self.active_card['kelime'].upper(), True, BLACK)
+                    screen.blit(txt_k, txt_k.get_rect(center=(inner_center_x, by + int(120 * SY))))
+                    
+                    inp = font_medium.render(f"CEVAP: {self.input_text}_", True, BLACK)
+                    screen.blit(inp, (bx + int(50 * SX), by + int(240 * SY)))
+                
+            elif self.state == "MSG":
+                msg_bg = None
+                if self.active_msg_type == "SANS": msg_bg = self.bg_sans
+                elif self.active_msg_type == "HAZINE": msg_bg = self.bg_hazine
+                else: msg_bg = self.bg_bildirim # Default for system messages
+                
+                # If for some reason image load failed, fallback to a color/mock -> but let's assume images exist or code handles None gracefully by skipping blit or using fallback rects if we really wanted. 
+                # For now, if msg_bg is None (file missing), we can fallback to white box logic, but since user provided all images, let's try to use the unified styled logic if bg exists.
+                
+                if msg_bg:
+                    # Adjusted proportions to be less "squashed" (e.g., 600x450)
+                    bw_s, bh_s = int(600 * SX), int(450 * SY)
+                    bx_s, by_s = inner_center_x - bw_s//2, box_y - bh_s//2
+                    
+                    # Create a Surface for the rounded card
+                    card_surf = pygame.Surface((bw_s, bh_s), pygame.SRCALPHA)
+                    scaled_bg = pygame.transform.smoothscale(msg_bg, (bw_s, bh_s))
+                    
+                    # Create a mask for perfect rounding
+                    mask = pygame.Surface((bw_s, bh_s), pygame.SRCALPHA)
+                    pygame.draw.rect(mask, (255, 255, 255, 255), (0, 0, bw_s, bh_s), border_radius=int(20 * S))
+                    
+                    # Apply mask
+                    card_surf.blit(scaled_bg, (0, 0))
+                    card_surf.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MIN)
+                    
+                    # Draw
+                    screen.blit(card_surf, (bx_s, by_s))
+                    pygame.draw.rect(screen, BLACK, (bx_s, by_s, bw_s, bh_s), int(4 * S) or 1, int(20 * S))
+                    
+                    msg_text = self.log
+                    if " (" in msg_text: msg_text = msg_text.split(" (")[0]
+                    
+                    # Wrapping area: Parched paper part of the card
+                    # This background is full parchment, so we can use a generous area centered
+                    wrap_rect = pygame.Rect(bx_s + int(50*SX), by_s + int(bh_s*0.2), bw_s - int(100*SX), bh_s * 0.6)
+                    self.draw_wrapped_text(msg_text, wrap_rect, font_medium, BLACK)
+                    
+                    btn_w, btn_h = int(200 * S), int(60 * S)
+                    self.msg_continue_btn_rect = pygame.Rect(inner_center_x - btn_w//2, by_s + bh_s - int(70 * SY), btn_w, btn_h)
+                    
+                    # Draw DEVAM button
+                    pygame.draw.rect(screen, (34, 139, 34), self.msg_continue_btn_rect, 0, int(10 * S)) # Forest Green
+                    pygame.draw.rect(screen, BLACK, self.msg_continue_btn_rect, int(2 * S) or 1, int(10 * S))
+                    btn_txt = font_medium.render("DEVAM", True, WHITE)
+                    screen.blit(btn_txt, btn_txt.get_rect(center=self.msg_continue_btn_rect.center))
+                else:
+                    # Fallback for missing assets
+                    pygame.draw.rect(screen, WHITE, (bx, by, bw, bh), 0, int(20 * S))
+                    pygame.draw.rect(screen, BLACK, (bx, by, bw, bh), int(3 * S) or 1, int(20 * S))
+                    
+                    lines = self.log.split(" (")
+                    msg1 = font_medium.render(lines[0], True, BLACK)
+                    screen.blit(msg1, msg1.get_rect(center=(inner_center_x, by + int(100 * SY))))
+                    if len(lines) > 1:
+                        msg2 = font_small.render(f"({lines[1]}", True, RED)
+                        screen.blit(msg2, msg2.get_rect(center=(inner_center_x, by + int(160 * SY))))
+                    
+                    # DEVAM Button
+                    btn_w, btn_h = int(200 * S), int(60 * S)
+                    self.msg_continue_btn_rect = pygame.Rect(inner_center_x - btn_w//2, by + int(210 * SY), btn_w, btn_h)
+                
+                # Shared drawing logic for the DEVAM button (after both branches)
+                pygame.draw.rect(screen, GRAY, self.msg_continue_btn_rect.move(4*S, 4*S), 0, int(15 * S))
+                pygame.draw.rect(screen, GREEN, self.msg_continue_btn_rect, 0, int(15 * S))
+                pygame.draw.rect(screen, BLACK, self.msg_continue_btn_rect, int(3 * S) or 1, int(15 * S))
+                footer = font_medium.render("DEVAM", True, WHITE)
+                screen.blit(footer, footer.get_rect(center=self.msg_continue_btn_rect.center))
+                
+            elif self.state == "WAIT_CHOICE":
+                pygame.draw.rect(screen, WHITE, (bx, by, bw, bh), 0, int(20 * S))
+                pygame.draw.rect(screen, BLACK, (bx, by, bw, bh), int(3 * S) or 1, int(20 * S))
+                p = self.oyuncular[self.turn]
+                
+                msg_lines = [
+                    "BEKLEME ALANINA DÜŞTÜN!",
+                    "İstersen 15 lira verip devam edersin,",
+                    "istersen de 2 tur beklersin."
+                ]
+                for i, line in enumerate(msg_lines):
+                    m_txt = font_small.render(line, True, BLACK)
+                    screen.blit(m_txt, m_txt.get_rect(center=(inner_center_x, by + int((60 + i*40) * SY))))
+                
+                # ÖDE / BEKLE Buttons
+                btn_w, btn_h = int(180 * S), int(60 * S)
+                self.wait_pay_btn_rect = pygame.Rect(inner_center_x - btn_w - int(20 * SX), by + int(200 * SY), btn_w, btn_h)
+                self.wait_stay_btn_rect = pygame.Rect(inner_center_x + int(20 * SX), by + int(200 * SY), btn_w, btn_h)
+                
+                # Pay button (Gray out if balance is low)
+                pay_col = GREEN if p.money >= 15 else GRAY
+                pygame.draw.rect(screen, GRAY, self.wait_pay_btn_rect.move(4*S, 4*S), 0, int(15 * S)) # Shadow
+                pygame.draw.rect(screen, pay_col, self.wait_pay_btn_rect, 0, int(15 * S))
+                pygame.draw.rect(screen, BLACK, self.wait_pay_btn_rect, int(3 * S) or 1, int(15 * S))
+                
+                pygame.draw.rect(screen, GRAY, self.wait_stay_btn_rect.move(4*S, 4*S), 0, int(15 * S)) # Shadow
+                pygame.draw.rect(screen, BLUE, self.wait_stay_btn_rect, 0, int(15 * S))
+                pygame.draw.rect(screen, BLACK, self.wait_stay_btn_rect, int(3 * S) or 1, int(15 * S))
+                
+                pay_txt = font_medium.render("ÖDE", True, WHITE)
+                stay_txt = font_medium.render("BEKLE", True, WHITE)
+                screen.blit(pay_txt, pay_txt.get_rect(center=self.wait_pay_btn_rect.center))
+                screen.blit(stay_txt, stay_txt.get_rect(center=self.wait_stay_btn_rect.center))
+                
+                if p.money < 15:
+                    warn = font_tiny.render("(BAKİYE YETERSİZ)", True, RED)
+                    screen.blit(warn, warn.get_rect(center=(self.wait_pay_btn_rect.centerx, self.wait_pay_btn_rect.bottom + int(15 * SY))))
+
+            elif self.state == "ASK_REPLAY":
+                pygame.draw.rect(screen, WHITE, (bx, by, bw, bh), 0, int(20 * S))
+                pygame.draw.rect(screen, BLACK, (bx, by, bw, bh), int(3 * S) or 1, int(20 * S))
+                
+                msg = font_medium.render("DAHA FAZLA OYNAMAK İSTER MİSİNİZ?", True, BLACK)
+                screen.blit(msg, msg.get_rect(center=(inner_center_x, by + int(100 * SY))))
+                
+                # EVET / HAYIR Buttons
+                btn_w, btn_h = int(180 * S), int(60 * S)
+                self.replay_yes_btn_rect = pygame.Rect(inner_center_x - btn_w - int(20 * SX), by + int(180 * SY), btn_w, btn_h)
+                self.replay_no_btn_rect = pygame.Rect(inner_center_x + int(20 * SX), by + int(180 * SY), btn_w, btn_h)
+                
+                pygame.draw.rect(screen, GRAY, self.replay_yes_btn_rect.move(4*S, 4*S), 0, int(15 * S))
+                pygame.draw.rect(screen, GREEN, self.replay_yes_btn_rect, 0, int(15 * S))
+                pygame.draw.rect(screen, BLACK, self.replay_yes_btn_rect, int(3 * S) or 1, int(15 * S))
+                
+                pygame.draw.rect(screen, GRAY, self.replay_no_btn_rect.move(4*S, 4*S), 0, int(15 * S))
+                pygame.draw.rect(screen, RED, self.replay_no_btn_rect, 0, int(15 * S))
+                pygame.draw.rect(screen, BLACK, self.replay_no_btn_rect, int(3 * S) or 1, int(15 * S))
+                
+                yes_txt = font_medium.render("EVET", True, WHITE)
+                no_txt = font_medium.render("HAYIR", True, WHITE)
+                screen.blit(yes_txt, yes_txt.get_rect(center=self.replay_yes_btn_rect.center))
+                screen.blit(no_txt, no_txt.get_rect(center=self.replay_no_btn_rect.center))
+
+            elif self.state == "PICK_TARGET":
+                if self.bg_hazine:
+                    bw_s, bh_s = int(600 * SX), int(450 * SY)
+                    bx_s, by_s = inner_center_x - bw_s//2, box_y - bh_s//2
+                    
+                    card_surf = pygame.Surface((bw_s, bh_s), pygame.SRCALPHA)
+                    scaled_bg = pygame.transform.smoothscale(self.bg_hazine, (bw_s, bh_s))
+                    mask = pygame.Surface((bw_s, bh_s), pygame.SRCALPHA)
+                    pygame.draw.rect(mask, (255, 255, 255, 255), (0, 0, bw_s, bh_s), border_radius=int(20 * S))
+                    card_surf.blit(scaled_bg, (0, 0))
+                    card_surf.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MIN)
+                    screen.blit(card_surf, (bx_s, by_s))
+                    pygame.draw.rect(screen, BLACK, (bx_s, by_s, bw_s, bh_s), int(4 * S) or 1, int(20 * S))
+                    
+                    title_main = font_small.render("ALACAĞIN VAR!", True, (200, 150, 0))
+                    screen.blit(title_main, title_main.get_rect(center=(inner_center_x, by_s + int(bh_s * 0.38))))
+                    
+                    msg_pick = "PARAYI KİMDEN ALALIM?"
+                    pick_rect = pygame.Rect(bx_s + int(50*SX), by_s + int(bh_s * 0.45), bw_s - int(100*SX), int(60*SY))
+                    self.draw_wrapped_text(msg_pick, pick_rect, font_small, BLACK)
+                    
+                    self.target_btn_rects = []
+                    btn_w, btn_h = int(180 * S), int(50 * S)
+                    count = len(self.temp_targets)
+                    for i, target in enumerate(self.temp_targets):
+                        total_w = count * btn_w + (count-1) * int(20 * SX)
+                        start_x = inner_center_x - total_w // 2
+                        btn_x = start_x + i * (btn_w + int(20 * SX))
+                        btn_y = by_s + int(bh_s * 0.7)
+                        
+                        rect = pygame.Rect(btn_x, btn_y, btn_w, btn_h)
+                        self.target_btn_rects.append((rect, target))
+                        pygame.draw.rect(screen, target.renk, rect, 0, int(10 * S))
+                        pygame.draw.rect(screen, BLACK, rect, int(2 * S) or 1, int(10 * S))
+                        t_txt = font_small.render(target.name, True, WHITE)
+                        screen.blit(t_txt, t_txt.get_rect(center=rect.center))
+                else:
+                    pygame.draw.rect(screen, WHITE, (bx, by, bw, bh), 0, int(20 * S))
+                    pygame.draw.rect(screen, BLACK, (bx, by, bw, bh), int(3 * S) or 1, int(20 * S))
+                    
+                    # Main Title
+                    title_main = font_small.render("ALACAĞIN VAR! İSTEDİĞİN BİR OYUNCUDAN 2,5 LİRA AL.", True, PURPLE)
+                    screen.blit(title_main, title_main.get_rect(center=(inner_center_x, by + int(55 * SY))))
+                    
+                    # Sub-text
+                    title_sub = font_small.render("PARAYI HANGİ OYUNCUDAN ALMAK İSTERSİN?", True, BLACK)
+                    screen.blit(title_sub, title_sub.get_rect(center=(inner_center_x, by + int(105 * SY))))
+                    
+                    self.target_btn_rects = []
+                    btn_w, btn_h = int(180 * S), int(50 * S)
+                    count = len(self.temp_targets)
+                    for i, target in enumerate(self.temp_targets):
+                        total_w = count * btn_w + (count-1) * int(20 * SX)
+                        start_x = inner_center_x - total_w // 2
+                        btn_x = start_x + i * (btn_w + int(20 * SX))
+                        btn_y = by + int(160 * SY)
+                        
+                        rect = pygame.Rect(btn_x, btn_y, btn_w, btn_h)
+                        self.target_btn_rects.append((rect, target))
+                        
+                        pygame.draw.rect(screen, target.renk, rect, 0, int(10 * S))
+                        pygame.draw.rect(screen, BLACK, rect, int(2 * S) or 1, int(10 * S))
+                        
+                        t_txt = font_small.render(target.name, True, WHITE)
+                        screen.blit(t_txt, t_txt.get_rect(center=rect.center))
+            
+            elif self.state == "FINAL_RANKINGS":
+                rbw, rbh = int(900 * SX), int(500 * SY)
+                rbx, rby = inner_center_x - rbw//2, box_y - rbh//2
+                pygame.draw.rect(screen, (250, 250, 250), (rbx, rby, rbw, rbh), 0, int(20 * S))
+                pygame.draw.rect(screen, BLACK, (rbx, rby, rbw, rbh), int(4 * S) or 1, int(20 * S))
+                
+                title = font_large.render("OYUN SONU TABLOSU", True, RED)
+                screen.blit(title, title.get_rect(center=(inner_center_x, rby + int(60 * SY))))
+                
+                header_y = rby + int(130 * SY)
+                headers = [
+                    ("DERECE", rbx + int(50 * SX)),
+                    ("OYUNCU", rbx + int(200 * SX)),
+                    ("KELİME", rbx + int(450 * SX)),
+                    ("PARA", rbx + int(700 * SX))
+                ]
+                for text, x in headers:
+                    h_surf = font_small.render(text, True, GRAY)
+                    screen.blit(h_surf, (x, header_y))
+                
+                pygame.draw.line(screen, GRAY, (rbx + int(50 * SX), header_y + int(30 * SY)), (rbx + int(850 * SX), header_y + int(30 * SY)), int(2 * S) or 1)
+                
+                ranks = self.get_rankings()
+                for i, p in enumerate(ranks):
+                    row_y = header_y + int((50 + i * 45) * SY)
+                    r_txt = font_medium.render(f"{i+1}.", True, BLACK)
+                    screen.blit(r_txt, (rbx + int(70 * SX), row_y))
+                    n_txt = font_medium.render(p.name, True, p.renk)
+                    screen.blit(n_txt, (rbx + int(200 * SX), row_y))
+                    w_txt = font_medium.render(f"{p.correct_answers} ADET", True, BLACK)
+                    screen.blit(w_txt, (rbx + int(450 * SX), row_y))
+                    m_txt = font_medium.render(f"{p.money} LİRA", True, BLACK)
+                    screen.blit(m_txt, (rbx + int(700 * SX), row_y))
+                
+                footer = font_medium.render("OYUNU BAŞTAN BAŞLATMAK İÇİN 'R' TUŞUNA BASIN", True, BLUE)
+                screen.blit(footer, footer.get_rect(center=(inner_center_x, rby + rbh - int(50 * SY))))
+
+        # Exit & Menu Buttons (Bottom Left) - Not on Splash
+        if self.state != "SPLASH":
+            btn_w, btn_h = int(120 * S), int(50 * S)
+            
+            # Exit Button
+            exit_x, exit_y = int(20 * SX), SCREEN_HEIGHT - btn_h - int(20 * SY)
+            self.exit_button_rect = pygame.Rect(exit_x, exit_y, btn_w, btn_h)
+            pygame.draw.rect(screen, GRAY, self.exit_button_rect.move(3*S, 3*S), 0, int(10 * S))
+            pygame.draw.rect(screen, RED, self.exit_button_rect, 0, int(10 * S))
+            pygame.draw.rect(screen, WHITE, self.exit_button_rect, int(2 * S) or 1, int(10 * S))
+            exit_txt = font_medium.render("ÇIKIŞ", True, WHITE)
+            screen.blit(exit_txt, exit_txt.get_rect(center=self.exit_button_rect.center))
+            
+            # Main Menu Button
+            menu_x = exit_x + btn_w + int(10 * SX)
+            self.menu_button_rect = pygame.Rect(menu_x, exit_y, btn_w, btn_h)
+            pygame.draw.rect(screen, (50, 50, 50), self.menu_button_rect.move(3*S, 3*S), 0, int(10 * S)) # Darker shadow for gray btn
+            pygame.draw.rect(screen, GRAY, self.menu_button_rect, 0, int(10 * S))
+            pygame.draw.rect(screen, BLACK, self.menu_button_rect, int(2 * S) or 1, int(10 * S))
+            menu_txt = font_tiny.render("ANA MENÜ", True, WHITE)
+            screen.blit(menu_txt, menu_txt.get_rect(center=self.menu_button_rect.center))
+
+        # Confirmation Dialog
+        self.draw_confirmation()
+
+    def draw_wrapped_text(self, text, rect, font, color, center=True):
+        words = text.split(' ')
+        lines = []
+        current_line = []
+        
+        for word in words:
+            test_line = ' '.join(current_line + [word])
+            w, _ = font.size(test_line)
+            if w < rect.width:
+                current_line.append(word)
+            else:
+                if current_line:
+                    lines.append(' '.join(current_line))
+                current_line = [word]
+        if current_line:
+            lines.append(' '.join(current_line))
+        
+        line_height = font.get_linesize()
+        total_h = len(lines) * line_height
+        start_y = rect.y + (rect.height - total_h) // 2
+        
+        for i, line in enumerate(lines):
+            surf = font.render(line, True, color)
+            if center:
+                r = surf.get_rect(centerx=rect.centerx, y=start_y + i * line_height)
+            else:
+                r = surf.get_rect(x=rect.x, y=start_y + i * line_height)
+            screen.blit(surf, r)
+
+    def draw_confirmation(self):
+        if self.show_exit_confirm or self.show_menu_confirm:
+            overlay = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT), pygame.SRCALPHA)
+            overlay.fill((0, 0, 0, 180)) # Semi-transparent black
+            screen.blit(overlay, (0, 0))
+            
+            bw, bh = int(800 * SX), int(400 * SY)
+            bx, by = SCREEN_WIDTH//2 - bw//2, SCREEN_HEIGHT//2 - bh//2
+            pygame.draw.rect(screen, WHITE, (bx, by, bw, bh), 0, int(20 * S))
+            
+            col = RED if self.show_exit_confirm else GRAY
+            pygame.draw.rect(screen, col, (bx, by, bw, bh), int(5 * S) or 1, int(20 * S))
+            
+            txt = "OYUNDAN ÇIKMAK İSTİYOR MUSUNUZ?" if self.show_exit_confirm else "ANA MENÜYE DÖNMEK İSTİYOR MUSUNUZ?"
+            msg = font_medium.render(txt, True, BLACK)
+            screen.blit(msg, msg.get_rect(center=(SCREEN_WIDTH//2, by + int(120 * SY))))
+            
+            # Evet / Hayır Buttons
+            btn_w, btn_h = int(150 * S), int(60 * S)
+            self.yes_rect = pygame.Rect(SCREEN_WIDTH//2 - int(160 * S), by + int(200 * SY), btn_w, btn_h)
+            self.no_rect = pygame.Rect(SCREEN_WIDTH//2 + int(10 * S), by + int(200 * SY), btn_w, btn_h)
+            
+            pygame.draw.rect(screen, GRAY, self.yes_rect.move(4*S, 4*S), 0, int(10 * S))
+            pygame.draw.rect(screen, GREEN, self.yes_rect, 0, int(10 * S))
+            
+            pygame.draw.rect(screen, GRAY, self.no_rect.move(4*S, 4*S), 0, int(10 * S))
+            pygame.draw.rect(screen, RED, self.no_rect, 0, int(10 * S))
+            
+            yes_txt = font_medium.render("EVET", True, WHITE)
+            no_txt = font_medium.render("HAYIR", True, WHITE)
+            screen.blit(yes_txt, yes_txt.get_rect(center=self.yes_rect.center))
+            screen.blit(no_txt, no_txt.get_rect(center=self.no_rect.center))
+
+        if self.state != "SPLASH":
+            for p in self.oyuncular: p.ciz(self.turn)
+
+    def draw_back_button(self):
+        btn_w, btn_h = int(120 * S), int(50 * S)
+        btn_x, btn_y = int(20 * SX), SCREEN_HEIGHT - btn_h - int(20 * SY)
+        self.back_btn_rect = pygame.Rect(btn_x, btn_y, btn_w, btn_h)
+        pygame.draw.rect(screen, (50, 50, 50), self.back_btn_rect.move(3*S, 3*S), 0, int(10 * S))
+        pygame.draw.rect(screen, GRAY, self.back_btn_rect, 0, int(10 * S))
+        pygame.draw.rect(screen, BLACK, self.back_btn_rect, int(2 * S) or 1, int(10 * S))
+        back_txt = font_medium.render("← GERİ", True, WHITE)
+        screen.blit(back_txt, back_txt.get_rect(center=self.back_btn_rect.center))
+
+    def handle_back(self):
+        if self.state == "SET_NAMES":
+            if self.naming_idx > 0:
+                self.naming_idx -= 1
+                self.temp_names.pop()
+                self.input_text = ""
+            else:
+                self.state = "MENU"
+        elif self.state == "RULES":
+            self.state = "SET_NAMES"
+            self.naming_idx = self.player_count - 1
+            if self.temp_names: self.temp_names.pop()
+
+# Main loop
+oyun = Oyun()
+clock = pygame.time.Clock()
+while True:
+    for event in pygame.event.get():
+        if event.type == pygame.QUIT: pygame.quit(); sys.exit()
+        
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            if oyun.show_exit_confirm:
+                if oyun.yes_rect and oyun.yes_rect.collidepoint(event.pos): pygame.quit(); sys.exit()
+                if oyun.no_rect and oyun.no_rect.collidepoint(event.pos): oyun.show_exit_confirm = False
+            elif oyun.show_menu_confirm:
+                if oyun.yes_rect and oyun.yes_rect.collidepoint(event.pos): 
+                    # Reset game to splash
+                    oyun.__init__()
+                    oyun.state = "SPLASH"
+                if oyun.no_rect and oyun.no_rect.collidepoint(event.pos): oyun.show_menu_confirm = False
+            elif oyun.exit_button_rect and oyun.exit_button_rect.collidepoint(event.pos):
+                oyun.show_exit_confirm = True
+            elif oyun.menu_button_rect and oyun.menu_button_rect.collidepoint(event.pos):
+                oyun.show_menu_confirm = True
+            elif oyun.state == "SPLASH":
+                if oyun.start_btn_rect and oyun.start_btn_rect.collidepoint(event.pos): oyun.state = "PICK_LEVEL"
+                if oyun.exit_btn_main_rect and oyun.exit_btn_main_rect.collidepoint(event.pos): oyun.show_exit_confirm = True
+            elif oyun.state == "PICK_LEVEL":
+                if oyun.lvl1_btn_rect and oyun.lvl1_btn_rect.collidepoint(event.pos):
+                    oyun.level = 1
+                    oyun.active_kolay = list(KOLAY_V1); random.shuffle(oyun.active_kolay)
+                    oyun.active_orta = list(ORTA_V1); random.shuffle(oyun.active_orta)
+                    oyun.active_zor = list(ZOR_V1); random.shuffle(oyun.active_zor)
+                    oyun.state = "MENU"
+                elif oyun.lvl2_btn_rect and oyun.lvl2_btn_rect.collidepoint(event.pos):
+                    oyun.level = 2
+                    oyun.active_kolay = list(KOLAY_V2); random.shuffle(oyun.active_kolay)
+                    oyun.active_orta = list(ORTA_V2); random.shuffle(oyun.active_orta)
+                    oyun.active_zor = list(ZOR_V2); random.shuffle(oyun.active_zor)
+                    oyun.state = "MENU"
+            elif oyun.state in ["SET_NAMES", "RULES"]:
+                if oyun.state == "SET_NAMES" and oyun.name_devam_btn_rect and oyun.name_devam_btn_rect.collidepoint(event.pos):
+                    # Trigger the Enter key logic for naming
+                    name = oyun.input_text.strip() or f"OYUNCU {oyun.naming_idx + 1}"
+                    oyun.temp_names.append(name.upper())
+                    oyun.naming_idx += 1
+                    oyun.input_text = ""
+                    if oyun.naming_idx >= oyun.player_count:
+                        oyun.finalize_players()
+                elif oyun.state == "RULES" and oyun.rules_anladim_btn_rect and oyun.rules_anladim_btn_rect.collidepoint(event.pos):
+                    oyun.state = "WAIT_SPIN"
+                elif oyun.back_btn_rect and oyun.back_btn_rect.collidepoint(event.pos):
+                    oyun.handle_back()
+            elif oyun.state == "MENU":
+                if oyun.up_arrow_rect and oyun.up_arrow_rect.collidepoint(event.pos):
+                    oyun.player_count = min(6, oyun.player_count + 1)
+                elif oyun.down_arrow_rect and oyun.down_arrow_rect.collidepoint(event.pos):
+                    oyun.player_count = max(2, oyun.player_count - 1)
+                elif oyun.devam_btn_rect and oyun.devam_btn_rect.collidepoint(event.pos):
+                    oyun.setup_players(oyun.player_count)
+            elif oyun.state == "PICK_TARGET":
+                p = oyun.oyuncular[oyun.turn]
+                for rect, target in oyun.target_btn_rects:
+                    if rect.collidepoint(event.pos):
+                        target.money -= 2.5
+                        p.money += 2.5
+                        oyun.log = f"{target.name} OYUNCUSUNDAN 2,5 LİRA ALDIN!"
+                        oyun.state = "MSG"
+                        break
+            elif oyun.state == "ASK_REPLAY":
+                if oyun.replay_yes_btn_rect and oyun.replay_yes_btn_rect.collidepoint(event.pos):
+                    for p in oyun.oyuncular: p.lap_finished = False
+                    oyun.state = "WAIT_SPIN"
+                elif oyun.replay_no_btn_rect and oyun.replay_no_btn_rect.collidepoint(event.pos):
+                    oyun.state = "FINAL_RANKINGS"
+            elif oyun.state == "WAIT_CHOICE":
+                p = oyun.oyuncular[oyun.turn]
+                if oyun.wait_pay_btn_rect and oyun.wait_pay_btn_rect.collidepoint(event.pos):
+                    if p.money >= 15:
+                        p.money -= 15; p.wait_turns = 0; oyun.state = "WAIT_SPIN"
+                elif oyun.wait_stay_btn_rect and oyun.wait_stay_btn_rect.collidepoint(event.pos):
+                    p.wait_turns -= 1; oyun.next_turn()
+            elif oyun.state == "MSG" and oyun.msg_continue_btn_rect and oyun.msg_continue_btn_rect.collidepoint(event.pos):
+                oyun.next_turn()
+            
+            # Spin with Mouse
+            if oyun.state == "WAIT_SPIN" and oyun.spin_hitbox:
+                center, radius = oyun.spin_hitbox
+                if oyun.cark.is_clicked(event.pos, center, radius):
+                    oyun.cark.spin()
+                    oyun.state = "SPINNING"
+
+        if event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_ESCAPE:
+                if oyun.state in ["SET_NAMES", "RULES"] and not oyun.show_exit_confirm:
+                    oyun.handle_back()
+                else:
+                    oyun.show_exit_confirm = not oyun.show_exit_confirm
+            
+            if oyun.show_exit_confirm:
+                if event.key == pygame.K_e: pygame.quit(); sys.exit()
+                if event.key == pygame.K_h: oyun.show_exit_confirm = False
+                continue
+
+            if oyun.state == "SPLASH":
+                if event.key == pygame.K_RETURN: oyun.state = "MENU"
+            elif oyun.state == "MENU":
+                if event.key == pygame.K_UP: oyun.player_count = min(6, oyun.player_count + 1)
+                elif event.key == pygame.K_DOWN: oyun.player_count = max(2, oyun.player_count - 1)
+                elif event.key == pygame.K_RETURN: oyun.setup_players(oyun.player_count)
+            elif oyun.state == "SET_NAMES":
+                if event.key == pygame.K_RETURN:
+                    name = oyun.input_text.strip() or f"OYUNCU {oyun.naming_idx + 1}"
+                    oyun.temp_names.append(turkish_upper(name))
+                    oyun.naming_idx += 1
+                    oyun.input_text = ""
+                    if oyun.naming_idx >= oyun.player_count:
+                        oyun.finalize_players()
+                elif event.key == pygame.K_BACKSPACE: oyun.input_text = oyun.input_text[:-1]
+                else: oyun.input_text += turkish_upper(event.unicode)
+            elif oyun.state == "RULES":
+                if event.key == pygame.K_SPACE: oyun.state = "WAIT_SPIN"
+            elif oyun.state == "WAIT_SPIN" and event.key == pygame.K_SPACE:
+                oyun.cark.spin()
+                oyun.state = "SPINNING"
+            elif oyun.state == "WAIT_CHOICE":
+                pass
+            elif oyun.state == "CARD_WORD":
+                if event.key == pygame.K_RETURN:
+                    ans = turkish_upper(oyun.input_text.strip())
+                    
+                    # Prepare list of all acceptable answers
+                    acceptables = [oyun.active_card["kelime"]]
+                    acceptables.extend(oyun.active_card["cevaplar"])
+                    meanings = oyun.active_card["anlam"].replace(";", ",").split(",")
+                    acceptables.extend([m.strip() for m in meanings if m.strip()])
+                    
+                    correct_list_clean = [turkish_upper(c.strip()) for c in acceptables]
+                    
+                    ans_n = normalize_text(ans)
+                    
+                    is_correct = False
+                    found_target = ""
+                    for correct in correct_list_clean:
+                        c_n = normalize_text(correct)
+                        threshold = max(3, len(c_n)//2)
+                        
+                        if ans_n == c_n:
+                            is_correct = True; found_target = correct; break
+                        elif len(ans_n) >= threshold and (ans_n in c_n or c_n in ans_n):
+                            is_correct = True; found_target = correct; break
+                        
+                        if abs(len(ans_n) - len(c_n)) <= 1:
+                            common = sum(1 for a, b in zip(ans_n, c_n) if a == b)
+                            if common >= len(c_n) - 1:
+                                is_correct = True; found_target = correct; break
+                            
+                    if is_correct:
+                        val = oyun.active_card["odul"]
+                        oyun.oyuncular[oyun.turn].money += val
+                        oyun.oyuncular[oyun.turn].correct_answers += 1
+                        msg = f"DOĞRU! +{val} LİRA"
+                        feedback = f"{msg} (DOĞRUSU: {found_target})" if ans != found_target else msg
+                        oyun.log = feedback
+                        
+                        if oyun.active_card_type == "kolay": oyun.active_kolay.append(oyun.active_card)
+                        elif oyun.active_card_type == "orta": oyun.active_orta.append(oyun.active_card)
+                        elif oyun.active_card_type == "zor": oyun.active_zor.append(oyun.active_card)
+                    else:
+                        oyun.log = f"YANLIŞ! DOĞRUSU: {oyun.active_card['anlam'].upper()}"
+                        
+                        if oyun.active_card_type == "kolay": oyun.active_kolay.insert(random.randint(0, len(oyun.active_kolay)), oyun.active_card)
+                        elif oyun.active_card_type == "orta": oyun.active_orta.insert(random.randint(0, len(oyun.active_orta)), oyun.active_card)
+                        elif oyun.active_card_type == "zor": oyun.active_zor.insert(random.randint(0, len(oyun.active_zor)), oyun.active_card)
+                    
+                    oyun.active_card = None
+                    oyun.active_msg_type = None
+                    oyun.state = "MSG"
+                elif event.key == pygame.K_BACKSPACE: oyun.input_text = oyun.input_text[:-1]
+                else: oyun.input_text += turkish_upper(event.unicode)
+            elif oyun.state == "ASK_REPLAY":
+                pass
+            elif oyun.state == "FINAL_RANKINGS":
+                if event.key == pygame.K_r:
+                    oyun.state = "MENU"
+            elif oyun.state == "MSG" and event.key == pygame.K_SPACE:
+                oyun.next_turn()
+    
+    oyun.update()
+    oyun.draw()
+    pygame.display.flip()
+    clock.tick(60)
